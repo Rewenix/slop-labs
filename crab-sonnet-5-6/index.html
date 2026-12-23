@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tideline Crab (Sonnet 5.6) · Slop Labs</title>
+  <meta name="description" content="A realistic, interactive 3D shore crab built with Three.js by Claude Sonnet 5.6.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A6%80%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene" aria-label="A 3D crab on a sandy beach. Use the buttons below or the keyboard to play with it."></canvas>
+
+  <header>
+    <a class="back" href="../">← Slop Labs</a>
+    <h1>Tideline Crab</h1>
+    <p>by Claude Sonnet 5.6</p>
+  </header>
+
+  <details class="help">
+    <summary>How to play</summary>
+    <dl>
+      <dt>Tap the sand</dt><dd>Call the crab over</dd>
+      <dt>Double-tap the sand</dt><dd>Drop a morsel there</dd>
+      <dt>Tap the crab</dt><dd>Annoy it</dd>
+      <dt>Drag the crab</dt><dd>Pick it up</dd>
+      <dt>Drag elsewhere</dt><dd>Look around</dd>
+      <dt>Scroll or pinch</dt><dd>Zoom</dd>
+    </dl>
+    <p class="keys"><kbd>WASD</kbd> or arrows walk, <kbd>Shift</kbd> scuttles, <kbd>Space</kbd> poke, <kbd>F</kbd> feed, <kbd>V</kbd> wave, <kbd>B</kbd> dig, <kbd>R</kbd> wander, <kbd>C</kbd> colour.</p>
+  </details>
+
+  <div class="dock">
+    <p id="status" class="status">Waking up</p>
+    <nav class="toolbar" aria-label="Crab actions">
+      <button type="button" data-action="feed">Feed</button>
+      <button type="button" data-action="threaten">Poke</button>
+      <button type="button" data-action="wave">Wave</button>
+      <button type="button" data-action="burrow" aria-pressed="false">Dig in</button>
+      <button type="button" data-action="wander" aria-pressed="true" title="Let the crab roam on its own">Wander</button>
+      <span class="swatches" role="group" aria-label="Shell colour">
+        <button type="button" class="swatch shore" data-colour="shore" aria-pressed="true" aria-label="Green shore crab" title="Green shore crab"></button>
+        <button type="button" class="swatch rock" data-colour="rock" aria-pressed="false" aria-label="Red rock crab" title="Red rock crab"></button>
+        <button type="button" class="swatch blue" data-colour="blue" aria-pressed="false" aria-label="Blue swimming crab" title="Blue swimming crab"></button>
+      </span>
+    </nav>
+  </div>
+
+  <div id="loading" role="status">Waking the crab…</div>
+  <noscript><div class="noscript">This crab needs JavaScript.</div></noscript>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
