@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#056bd0">
+  <meta name="description" content="Pedal, glide, and backflip down the coast in Tour de Pelican. Ride six seaside courses, race Finn the puffin and chase a new distance record in Endless Ride.">
+  <title>Tour de Pelican · Slop Labs</title>
+  <link rel="icon" href="art/pip.png">
+  <link rel="apple-touch-icon" href="art/pip.png">
+  <link rel="preload" href="art/bay.webp" as="image" fetchpriority="high">
+  <link rel="preload" href="art/logo.webp" as="image" fetchpriority="high">
+  <link rel="preload" href="fonts/fugaz-one.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link href="game.css" rel="stylesheet">
+</head>
+<body>
+  <main id="stage" aria-label="Tour de Pelican">
+    <canvas id="world" aria-label="Pip the pelican cycling along the coast"></canvas>
+    <div id="home" class="layer" hidden>
+      <h1 class="brand"><img draggable="false" alt="Tour de Pelican" src="art/logo.webp" fetchpriority="high"><i></i><i></i></h1>
+      <div class="home-actions">
+        <button class="play big" data-do="play" aria-label="Play">
+          <span data-icon="play"></span><span id="play-label">Play</span>
+        </button>
+        <div class="home-links">
+          <button class="pill" data-do="map"><span data-icon="map"></span>Tour map</button>
+          <button class="pill" data-do="outfits"><span data-icon="helmet"></span>Outfits</button>
+        </div>
+      </div>
+      <div class="tools">
+        <button class="round" data-do="mute" data-icon="sound" aria-label="Mute" title="Mute (M)"></button>
+        <button class="round" data-do="help" data-icon="help" aria-label="How to play" title="How to play"></button>
+        <button class="round" data-do="screen" data-icon="screen" aria-label="Full screen" title="Full screen (F)"></button>
+      </div>
+      <a class="pill lab-return" href="../" aria-label="Back to Slop Labs">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12H3m8-8-8 8 8 8"/>
+        </svg>
+        Slop Labs
+      </a>
+    </div>
+    <div id="hud" class="layer" hidden></div>
+    <div id="overlay" class="layer" hidden></div>
+    <div id="announce" role="status" aria-live="polite"></div>
+    <div id="curtain" aria-hidden="true"></div>
+    <div id="boot">
+      <img alt="Tour de Pelican" src="art/logo.webp">
+      <div class="loading"><i></i></div>
+      <noscript>Enable JavaScript to ride.</noscript>
+    </div>
+  </main>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
