@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f2eb">
+  <title>Brown crab · GPT-6 · Slop Labs</title>
+  <meta name="description" content="Explore a brown crab in 3D. Turn it over, look inside the open claws, and study its anatomy.">
+  <link rel="icon" href="./claw.svg">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="modulepreload" href="./vendor/three.core.min.js">
+  <link rel="modulepreload" href="./vendor/three.module.min.js">
+  <script type="module" src="./viewer.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="left" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="anatomy-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+    <symbol id="shrink" viewBox="0 0 24 24"><path d="M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5"/></symbol>
+    <symbol id="rotate" viewBox="0 0 24 24"><path d="M8 7c-3.8.8-6 2.4-6 4.7 0 2.8 4.5 5.3 10 5.3s10-2.5 10-5.3C22 9 18.3 7 13 6.6M16.5 3.5 13 6.6l3.3 3.3"/></symbol>
+    <symbol id="reset-icon" viewBox="0 0 24 24"><path d="M3.3 10A8.6 8.6 0 1 1 5 17M3.3 4v6h6"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3.2"/></symbol>
+    <symbol id="less" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="more" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="move" viewBox="0 0 24 24"><path d="M4 12h16M8 8l-4 4 4 4m8-8 4 4-4 4M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4"/></symbol>
+  </svg>
+
+  <main>
+    <canvas id="scene" tabindex="0" aria-label="Interactive 3D brown crab. Drag or use arrow keys to rotate. Pinch or use plus and minus to zoom. Press Space to snap the claws and Home to reset."></canvas>
+    <div id="status" role="status">Preparing specimen…</div>
+    <header>
+      <div class="brand">
+        <a href="../" aria-label="Back to Slop Labs"><svg><use href="#left"/></svg>Slop Labs</a>
+        <span>GPT-6</span>
+      </div>
+      <div class="tools">
+        <button id="anatomy" class="pill" aria-pressed="false" aria-controls="markers">
+          <svg><use href="#anatomy-icon"/></svg>Anatomy
+        </button>
+        <button id="fullscreen" class="circle" aria-label="Enter fullscreen" title="Enter fullscreen">
+          <svg><use href="#expand"/></svg>
+        </button>
+      </div>
+    </header>
+    <section class="title">
+      <h1>Brown crab</h1>
+      <p><i lang="la">Cancer pagurus</i></p>
+    </section>
+    <div id="markers" hidden></div>
+    <aside id="detail" hidden aria-live="polite">
+      <button id="close" class="circle" aria-label="Close detail"><svg><use href="#cross"/></svg></button>
+      <h2></h2>
+      <p></p>
+    </aside>
+    <div class="controls">
+      <div class="ruler" aria-label="Approximate scale">
+        <span class="ticks"></span>
+        <span id="measure">5 cm</span>
+      </div>
+      <div class="dock" role="group" aria-label="Crab controls">
+        <button id="snap" class="pill"><img src="./claw.svg" alt="">Snap claws</button>
+        <button id="spin" class="pill" aria-pressed="false">
+          <svg><use href="#rotate"/></svg><span>Auto-rotate</span>
+        </button>
+        <button id="reset" class="circle" aria-label="Reset view" title="Reset view">
+          <svg><use href="#reset-icon"/></svg>
+        </button>
+      </div>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button id="out" class="circle" aria-label="Zoom out"><svg><use href="#less"/></svg></button>
+        <output id="zoom">100%</output>
+        <button id="in" class="circle" aria-label="Zoom in"><svg><use href="#more"/></svg></button>
+      </div>
+    </div>
+    <p class="hint"><svg><use href="#move"/></svg> Drag to rotate <b></b> <span>Scroll to zoom</span></p>
+  </main>
+  <noscript>Enable JavaScript to interact with this 3D model.</noscript>
+</body>
+</html>
