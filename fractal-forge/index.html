@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fractal Forge · Slop Labs</title>
+  <link rel="icon" href="../assets/flask.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="presets.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <a href="../" aria-label="Back to Slop Labs"><svg viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></svg><span>Slop Labs</span></a>
+    <h1>Fractal Forge</h1>
+    <button id="shuffle" aria-label="Shuffle formula" title="Shuffle formula"><svg viewBox="0 0 24 24"><path d="M2 5h3c6 0 8 14 14 14h3m-4-4 4 4-4 4M2 19h3q2 0 4-3m6-8q2-3 4-3h3m-4-4 4 4-4 4"/></svg><span>Shuffle</span></button>
+    <button id="save" disabled aria-label="Save PNG" title="Save PNG"><svg viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M3 16v5h18v-5"/></svg><span>Save PNG</span></button>
+  </header>
+  <main>
+    <section aria-label="Preview">
+      <canvas aria-label="Fractal artwork. Drag to pan."></canvas>
+      <output>Rendering…</output>
+      <nav aria-label="Zoom controls">
+        <button id="less" aria-label="Zoom out">−</button>
+        <button id="fit" title="Fit to view" aria-label="Fit to view">100%</button>
+        <button id="more" aria-label="Zoom in">+</button>
+      </nav>
+    </section>
+    <aside>
+      <label for="preset">Preset</label>
+      <select id="preset"></select>
+      <h2>Palette</h2>
+      <div id="palettes"></div>
+      <div class="row"><h2>IFS rules</h2><button id="help" aria-label="How IFS rules work">?</button></div>
+      <dialog>
+        <h2>How the forge works</h2>
+        <p>An iterated function system (IFS) makes a picture by transforming a point over and over. Each step picks a rule at random. A higher weight makes a rule more likely.</p>
+        <p>Each row gives the coefficients for a new coordinate, calculated from the same starting point.</p>
+        <code>x′ = a × x + b × y + tx<br>y′ = c × x + d × y + ty</code>
+        <p>Try changing tx or ty to slide part of the shape. Keep most scales below 1 to avoid sending your points into space.</p>
+        <form method="dialog"><button>Got it</button></form>
+      </dialog>
+      <div id="rules"></div>
+      <button id="add">+ Add rule</button>
+    </aside>
+  </main>
+</body>
+</html>
