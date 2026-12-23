@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duck Counsel · Slop Labs</title>
+<link rel="icon" href="../assets/flask.svg">
+<style>
+body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:1rem;padding:1rem;box-sizing:border-box;background:#a5d8ff;color:#14213d;font:1.1rem system-ui,sans-serif;text-align:center}
+a{position:absolute;top:1rem;left:1rem;color:inherit}
+h1{margin:0}
+button{border:0;background:none;padding:0;cursor:pointer;width:min(260px,70vw)}
+button svg{width:100%;display:block;transition:transform .12s}
+button:active svg{transform:scale(.92) rotate(-4deg)}
+p{margin:0;min-height:1.5em}
+</style>
+</head>
+<body>
+<a href="../">&larr; Slop Labs</a>
+<h1>Duck Counsel</h1>
+<div>Explain your problem out loud, then tap the duck.</div>
+<button aria-label="Ask the duck"><svg viewBox="0 0 200 180" aria-hidden="true"><circle cx="112" cy="70" r="38" fill="#ffd43b"/><ellipse cx="88" cy="128" rx="66" ry="42" fill="#ffd43b"/><path d="M142 68q38-4 34 10-8 14-36 6z" fill="#f76707"/><circle cx="122" cy="60" r="6" fill="#222"/><path d="M52 122q30 34 66 2" fill="none" stroke="#e8a800" stroke-width="7" stroke-linecap="round"/></svg></button>
+<p id="reply" aria-live="polite"></p>
+<script>
+const replies = ['Quack.', 'Quack? Go on.', 'Quack. Did you read the error message?', 'Quack. What changed since it last worked?', 'QUACK. Have you tried a smaller example?', 'Quack. Maybe take a break.'];
+let count = 0;
+document.querySelector('button').onclick = () => {
+  document.getElementById('reply').textContent = replies[count++ % replies.length];
+};
+</script>
+</body>
+</html>
