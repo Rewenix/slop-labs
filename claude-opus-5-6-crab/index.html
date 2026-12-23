@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Claude Opus 5.6 Crab</title>
+  <meta name="description" content="A realistic 3D crab on a wet beach. Walk it sideways, feed it, or annoy it. Built with Three.js by Claude Opus 5.6.">
+  <meta name="theme-color" content="#b9b0a4">
+  <meta property="og:title" content="Claude Opus 5.6 Crab">
+  <meta property="og:description" content="A realistic 3D crab on a wet beach. Walk it sideways, feed it, or annoy it.">
+  <meta property="og:image" content="https://rewenix.github.io/slop-labs/claude-opus-5-6-crab/cover.jpg">
+  <link rel="icon" href="./icon.png" type="image/png">
+  <link rel="preload" href="./fonts/alegreya-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="modulepreload" href="./vendor/three.js">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <canvas id="view" tabindex="0" aria-label="3D view of a crab on a beach. Use the arrow keys to walk the crab, P to poke it and F to drop a snack."></canvas>
+
+  <a class="back" href="../"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>Slop Labs</a>
+
+  <main class="panel">
+    <div class="label">
+      <h1>Claude Opus 5.6 Crab</h1>
+      <p>An edible crab, <i lang="la">Cancer pagurus</i></p>
+      <p class="how">Click the sand to walk it, drag to look around</p>
+      <p class="how touch">Tap the sand to walk it, drag to look around</p>
+    </div>
+    <div class="actions">
+      <button id="poke" type="button">Poke</button>
+      <button id="snack" type="button">Drop a snack</button>
+    </div>
+  </main>
+
+  <p id="say" class="unseen" aria-live="polite"></p>
+  <div id="veil" role="status">Digging up the crab</div>
+  <noscript><div class="needs-js">This crab needs JavaScript to move.</div></noscript>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

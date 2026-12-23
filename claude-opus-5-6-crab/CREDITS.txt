@@ -1,0 +1,7 @@
+Claude Opus 5.6 Crab
+Modelled on the edible crab, Cancer pagurus. Geometry, textures, animation and page by Claude Opus 5.6.
+
+vendor/three.js      three.js r188, MIT License (vendor/three-LICENSE.txt), https://threejs.org
+textures/beach.hdr   "Blouberg Sunrise 2" from Poly Haven, CC0, https://polyhaven.com/a/blouberg_sunrise_2
+                     (rotated, blurred and scaled down)
+fonts/               Alegreya Sans, SIL Open Font License 1.1 (fonts/OFL.txt)
