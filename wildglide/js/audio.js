@@ -1,4 +1,4 @@
-import { clamp, bearing, flat, lerp } from './math.js';
+import { clamp, flat, lerp } from './math.js';
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export class ForestSound {
@@ -169,7 +169,7 @@ export class ForestSound {
         if (t < this.stepTime + 0.074) break;
         this.stepTime = t;
         if (data.mode === 'water') this.rush(1850, 440, 0.17, 0.19);
-        else if (data.mode === 'climb' || data.mode === 'branch') {
+        else if (data.mode === 'climb' || data.mode === 'branch' || data.mode === 'cling') {
           this.sample(
             'claws',
             0.52,
@@ -241,7 +241,15 @@ export class ForestSound {
           if (t < this.nextBark) break;
           this.nextBark = t + 1.22;
         }
-        const pan = Math.sin(bearing(p, data.predator) - p.yaw) * 0.82;
+        // The listener's right ear follows the squirrel around a branch.
+        const dx = data.predator.x - p.x,
+          dy = data.predator.y - p.y,
+          dz = data.predator.z - p.z;
+        const side = dx * Math.cos(p.yaw) + dz * Math.sin(p.yaw);
+        const front = dx * Math.sin(p.yaw) - dz * Math.cos(p.yaw);
+        const up = dy * Math.cos(p.pitch) - front * Math.sin(p.pitch);
+        const pan =
+          ((side * Math.cos(p.roll) + up * Math.sin(p.roll)) * 0.82) / Math.max(0.01, Math.hypot(dx, dy, dz));
         this.sample(name === 'bark' ? 'fox' : 'hawk', 0.68, 0.94 + Math.random() * 0.1, pan);
         break;
       }

@@ -2,6 +2,7 @@ import { TAU, random, lerp, clamp, smooth } from './math.js';
 import { Batch, V, vec, point, tint, tube, card, bounds } from './mesh.js';
 import { trunkAt, branchAt } from './forests.js';
 import { detailedCanopy } from './canopy.js';
+import { recordBark } from './bark.js';
 const { sin, cos, hypot, min, max, abs } = Math;
 const PINE = 2;
 function leafColor(type, rnd, map) {
@@ -203,7 +204,8 @@ function fork(batch, b, t, rng, c, leaves, color, near, shoots) {
     ao: 0.68 + i * 0.046,
     weight: near && b.h < 13 ? 0.62 : 0.18,
   }));
-  tube(batch, points, near ? 10 : 6, {
+  const first = batch.idx.length;
+  const vertex = tube(batch, points, near ? 14 : 9, {
     color: c,
     rough: 0.048,
     limb: true,
@@ -211,65 +213,56 @@ function fork(batch, b, t, rng, c, leaves, color, near, shoots) {
     meters: 2.02,
     off: rng(),
   });
-  // Keep the landing strip clear. Drooping shoots frame the view underneath.
-  if (b.perch) {
-    for (let k = 0; k < 3; k++) {
+  recordBark(b, batch, vertex, first);
+  for (const [k, limb] of b.children.entries()) {
+    const start = batch.idx.length;
+    const i = tube(batch, limb.points, b.perch ? 9 : near ? 7 : 5, {
+      color: c,
+      off: rng(),
+      limb: true,
+      meters: 1.45,
+    });
+    recordBark(limb, batch, i, start);
+    const dir = limb.a,
+      elbow = limb.points[1];
+    if (b.perch) {
       const side = k === 1 ? -1 : 1;
-      const from = branchAt(b, [0.67, 0.88, 0.94][k]),
-        a = b.a + side * [1.45, 0.81, 0.65][k];
-      const elbow = point(from, a, 0.94, k === 1 ? -0.55 : -0.29),
-        mid = point(elbow, a + 0.18, 0.84, k === 1 ? -0.71 : 0.04);
-      const end = point(mid, a - 0.33, 1.08, 0.32);
-      tube(
-        batch,
-        [
-          { ...from, r: 0.174 },
-          { ...elbow, r: 0.123 },
-          { ...mid, r: 0.082 },
-          { ...end, r: 0.014 },
-        ],
-        7,
-        { color: c, off: rng() }
+      bough(
+        leaves,
+        limb.points[2],
+        dir,
+        k === 1 ? 1.39 : 1.76,
+        k === 1 ? -0.29 : 0.17,
+        t.kind,
+        rng,
+        color,
+        4
       );
-      bough(leaves, mid, a, k === 1 ? 1.39 : 1.76, k === 1 ? -0.29 : 0.17, t.kind, rng, color, 4);
-      spray(batch, shoots, elbow, a + side * 0.48, 1.14, k === 1 ? -0.26 : 0.18, t.kind, rng, color, c);
+      spray(batch, shoots, elbow, dir + side * 0.48, 1.14, k === 1 ? -0.26 : 0.18, t.kind, rng, color, c);
+    } else if (limb.spray) {
+      bough(leaves, elbow, dir, rng.r(1.13, 1.94), pine ? -0.1 : 0.4, t.kind, rng, tint(color, 0.93), 2);
+      spray(batch, shoots, elbow, dir + 0.62, 1.17, 0.3, t.kind, rng, color, c);
+    } else {
+      const rise = limb.points.at(-1).y - limb.points[0].y;
+      bough(
+        leaves,
+        elbow,
+        dir,
+        rng.r(1.73, 2.88),
+        pine ? -0.11 : rise * 0.47,
+        t.kind,
+        rng,
+        color,
+        near ? 3 : 2
+      );
     }
+  }
+  if (b.perch) {
     spray(batch, shoots, branchAt(b, 0.54), -1.6, 1.24, 0.19, t.kind, rng, color, c);
     spray(batch, shoots, branchAt(b, 0.41), 1.91, 0.94, 0.09, t.kind, rng, color, c);
     return;
   }
   const framing = t.id === 2 && t.x === -8 && b === t.branches[0];
-  const count = framing ? 1 : near && !pine ? 3 : 2;
-  for (let j = 0; j < count; j++) {
-    const from = branchAt(b, rng.r(0.58, 0.93));
-    const dir = b.a + (j % 2 === 1 ? -1 : 1) * rng.r(0.53, 1.41);
-    const lift = framing ? -0.61 : pine ? 0.29 : rng.r(0.51, 1.37);
-    const elbow = point(from, dir, rng.r(0.47, 1.03), lift * 0.41);
-    const end = point(elbow, dir + rng.r(-0.39, 0.39), rng.r(0.38, 0.86), lift * 0.67);
-    if (near || !pine) {
-      tube(
-        batch,
-        [
-          { ...from, r: from.r * 0.52 },
-          { ...elbow, r: 0.086 },
-          { ...end, r: 0.026 },
-        ],
-        near ? 6 : 4,
-        { color: c, off: rng(), meters: 1.45 }
-      );
-    }
-    bough(
-      leaves,
-      elbow,
-      dir,
-      rng.r(1.73, 2.88),
-      pine ? -0.11 : lift * 0.47,
-      t.kind,
-      rng,
-      color,
-      near ? 3 : 2
-    );
-  }
   bough(
     leaves,
     points[5],
@@ -281,23 +274,6 @@ function fork(batch, b, t, rng, c, leaves, color, near, shoots) {
     color,
     near ? 4 : 2
   );
-  if (near) {
-    const dir = b.a + (rng() > 0.5 ? 1 : -1) * rng.r(0.91, 1.72);
-    const root = branchAt(b, rng.r(0.31, 0.59)),
-      rise = rng.r(-0.4, 0.67);
-    const v = point(root, dir, rng.r(0.76, 1.48), rise);
-    tube(
-      batch,
-      [
-        { ...root, r: 0.1 },
-        { ...v, r: 0.038 },
-      ],
-      5,
-      { color: c, off: rng() }
-    );
-    bough(leaves, v, dir, rng.r(1.13, 1.94), pine ? -0.1 : 0.4, t.kind, rng, tint(color, 0.93), 2);
-    spray(batch, shoots, v, dir + 0.62, 1.17, 0.3, t.kind, rng, color, c);
-  }
 }
 function spray(batch, plants, root, dir, len, rise, kind, rng, color, c) {
   const pine = kind === 2;
@@ -309,7 +285,7 @@ function spray(batch, plants, root, dir, len, rise, kind, rng, color, c) {
       { ...tip, r: 0.009 },
     ],
     4,
-    { color: c, off: rng() }
+    { color: c, off: rng(), twig: true }
   );
   for (let i = 0; i < 9; i++) {
     const a = dir + (i % 2 ? 1 : -1) * rng.r(0.54, 1.41);
@@ -338,57 +314,27 @@ function spray(batch, plants, root, dir, len, rise, kind, rng, color, c) {
 }
 function crown(batch, leaves, t, c, color, rng, near) {
   const pine = t.kind === PINE;
-  const count = pine ? (near ? 14 : 12) : near ? 12 : 9;
-  let a = rng.r(0, TAU);
-  for (let j = 0; j < count; j++) {
-    const f = j / count;
-    // Let the leader rise out of the densest part of the crown. The top
-    // handhold is between its lower boughs and its final spray of leaves.
-    const level = t.h * (pine ? 0.4 + 0.607 * f : 0.62 + 0.34 * f);
-    const high = level > t.maxH + 0.12;
-    const h = pine
-      ? level
-      : high
-        ? max(level, min(t.h - 0.2, t.maxH + 1.9))
-        : min(level, t.maxH - 1.82 - 0.36 * cos(12 * f));
-    const base = trunkAt(t, h);
-    a += 2.412;
-    const n = pine ? 6 : 2;
-    for (let k = 0; k < n; k++) {
-      const dir = a + (k * TAU) / n + rng.r(-0.19, 0.19);
-      const reach = (pine ? 0.91 - f * 0.77 : 0.9 - f * 0.64) * (t.r + 2.55) * rng.r(0.76, 1.38);
-      let dy = pine ? rng.r(-1.22, 0.19) + 0.21 * f : rng.r(0.73, 2.39);
-      if (!high && t.maxH - h < 3.6) dy = dy * 0.37 - 0.29;
-      if (t.id === 0 && pine && f < 0.23 && cos(dir) > 0.02) continue;
-      if (t.id === 1 && pine && h < 13.3 && cos(dir) < 0.62) continue;
-      const end = point(base, dir, reach, dy);
-      if (!pine || k % 2 === 0) {
-        const elbow = point(base, dir + 0.1, reach * 0.66, dy * 0.54);
-        tube(
-          batch,
-          [
-            { ...base, r: base.r * (pine ? 0.23 : 0.44) },
-            { ...elbow, r: 0.085 },
-            { ...end, r: 0.024 },
-          ],
-          4,
-          { color: c, meters: 1.8, off: rng(), twig: true }
-        );
-      }
-      const root = point(base, dir, reach * (pine ? 0.19 : 0.44), dy * (pine ? 0.14 : 0.34));
-      const size = pine ? 0.79 + reach * 1.04 : 1.9 + reach * 0.79;
-      bough(
-        leaves,
-        root,
-        dir,
-        size,
-        Math.atan2(dy * 0.67, reach * 0.62),
-        t.kind,
-        rng,
-        tint(color, 0.7 + f * 0.42),
-        pine ? (k % 3 === 1 && f > 0.22 ? 2 : 1) : near ? 4 : 3
-      );
+  const a = t.crownAngle;
+  for (const row of t.crown) {
+    const { limb, dir, dy, reach, base, f, k } = row;
+    if (limb) {
+      const start = batch.idx.length;
+      const index = tube(batch, limb.points, near ? 6 : 4, { color: c, meters: 1.8, off: rng(), limb: true });
+      recordBark(limb, batch, index, start);
     }
+    const root = point(base, dir, reach * (pine ? 0.19 : 0.44), dy * (pine ? 0.14 : 0.34));
+    const size = pine ? 0.79 + reach * 1.04 : 1.9 + reach * 0.79;
+    bough(
+      leaves,
+      root,
+      dir,
+      size,
+      Math.atan2(dy * 0.67, reach * 0.62),
+      t.kind,
+      rng,
+      tint(color, 0.7 + f * 0.42),
+      pine ? (k % 3 === 1 && f > 0.22 ? 2 : 1) : near ? 4 : 3
+    );
   }
   if (pine) {
     // Narrow, uneven spires keep the evergreens distinct against the sky.
@@ -414,29 +360,13 @@ function crown(batch, leaves, t, c, color, rng, near) {
     return;
   }
   bough(leaves, trunkAt(t, t.h - 0.88), a, 2.2, 1.32, t.kind, rng, color, 4);
-  // Secondary leaders grow out towards the light, breaking up the silhouette.
-  const leaders = t.kind === 0 ? 4 : 3;
-  for (let i = 0; i < leaders; i++) {
-    const dir = a + (TAU * (i + rng() * 0.39)) / leaders;
-    const root = trunkAt(t, t.h * rng.r(0.49, 0.7));
-    const reach = rng.r(2.74, 4.78) * (0.76 + t.r * 0.26);
-    const rise = t.y + t.h * rng.r(0.83, 0.99) - root.y;
-    const elbow = point(root, dir + 0.17, reach * 0.48, rise * 0.23);
-    const fork = point(root, dir, reach * 0.75, rise * 0.62);
-    const tip = point(root, dir + 0.045, reach, rise);
-    tube(
-      batch,
-      [
-        { ...root, r: root.r * 0.64 },
-        { ...elbow, r: 0.21 },
-        { ...fork, r: 0.13 },
-        { ...tip, r: 0.048 },
-      ],
-      near ? 6 : 4,
-      { color: c, twig: true, meters: 2.1, off: rng() }
-    );
-    bough(leaves, tip, dir, rng.r(2.38, 3.81), 0.61, t.kind, rng, tint(color, 1.08), near ? 5 : 3);
-    bough(leaves, fork, dir - 0.47, rng.r(1.87, 3.55), 0.45, t.kind, rng, color, near ? 4 : 2);
+  for (const limb of t.leaders) {
+    const dir = limb.a,
+      first = batch.idx.length;
+    const vertex = tube(batch, limb.points, near ? 9 : 6, { color: c, limb: true, meters: 2.1, off: rng() });
+    recordBark(limb, batch, vertex, first);
+    bough(leaves, limb.points[3], dir, rng.r(2.38, 3.81), 0.61, t.kind, rng, tint(color, 1.08), near ? 5 : 3);
+    bough(leaves, limb.points[2], dir - 0.47, rng.r(1.87, 3.55), 0.45, t.kind, rng, color, near ? 4 : 2);
   }
 }
 function distantBark(batch, t, c) {
@@ -461,7 +391,10 @@ export function growTrees(w, scene, mats, culler, low = false) {
     const c = tint(woodColor[t.kind], rng.r(0.82, 1.08));
     const color = leafColor(t.kind, rng, w.map.id);
     const near = hypot(t.x, t.z) < w.map.radius - 1;
+    const vertex = batch.weight.length,
+      first = batch.idx.length;
     trunk(batch, t, rng, near, c);
+    recordBark(t, batch, vertex, first);
     roots(batch, t, w, rng, near, c);
     for (const b of t.branches) fork(batch, b, t, rng, c, leaves, color, near, shoots);
     crown(batch, leaves, t, c, color, rng, near);

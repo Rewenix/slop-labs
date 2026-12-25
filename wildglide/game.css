@@ -969,6 +969,32 @@ input[role='switch']:checked:before {
     object-position: 50% 43%;
   }
 }
+@media (max-height: 365px) and (orientation: landscape) {
+  #panel[data-sheet='guide'] {
+    width: min(94vw, 735px);
+    padding: 10px 15px;
+  }
+  #guide {
+    margin-top: 4px;
+    gap: 6px;
+  }
+  #guide .lessons {
+    gap: 7px 16px;
+  }
+  #guide .lessons p {
+    line-height: 1.25;
+  }
+  #guide .lessons i {
+    width: 26px;
+    height: 26px;
+    font-size: 13px;
+  }
+  #guide .wide {
+    min-height: 34px;
+    height: 34px;
+    margin-top: 2px;
+  }
+}
 @media (orientation: portrait) {
   #rotate {
     display: flex;
@@ -1466,8 +1492,8 @@ kbd {
   font-size: 1.48em;
 }
 #touchHide {
-  right: calc(var(--r) + var(--tap) * 0.74);
-  bottom: calc(var(--b) + var(--tap) * 1.01);
+  right: calc(var(--r) + var(--tap) * 1.01);
+  bottom: calc(var(--b) + var(--tap) * 0.92);
   width: calc(var(--tap) * 0.82);
   height: calc(var(--tap) * 0.82);
   background: #ffd377;
@@ -1475,10 +1501,20 @@ kbd {
   border-color: #ffe8b7;
   text-shadow: none;
 }
-#touchHide i {
+#touchGrip {
+  right: calc(var(--r) + var(--tap) * 0.055);
+  bottom: calc(var(--b) + var(--tap) * 1.24);
+  width: max(46px, calc(var(--tap) * 0.77));
+  height: max(46px, calc(var(--tap) * 0.77));
+  background: #14231999;
+  border-color: #fff3ccaf;
+}
+#touchHide i,
+#touchGrip i {
   font-size: 1.34em;
 }
 .touch-action.holding,
+#touchGrip.holding,
 #touchJump.holding {
   background: #ffcb6ccf;
   color: #17220e;

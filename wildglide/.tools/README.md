@@ -4,6 +4,18 @@ The game runs directly from `wildglide/` over HTTP. Its ES modules, sounds,
 fonts, textures and Three.js r180 are stored locally. The Slop Labs build
 copies the game as-is and omits this hidden folder.
 
+## Climbing controls
+
+Run into a trunk and use W/S to climb up and down. A/D circles the trunk.
+Near a limb, E steps onto it and C grips it. While gripping, W/S follows
+the branch and A/D moves around its full circumference. Press E at a
+smaller fork to transfer onto it. Move back toward the base to rejoin the
+parent branch. C stands up on top, or climbs back to the top from below.
+Space lets go. Hold it to glide.
+
+On a landscape touch screen, use the left stick for movement, drag to
+look and use the contextual Grip, Walk, Top, Perch and Fork buttons.
+
 ## Checks
 
 From `wildglide/` on Node 22.12 or later, run
@@ -34,7 +46,8 @@ With the optional `playwright` package and Chromium installed, run
 `node .tools/browser.cjs` while the server is running. An optional first
 argument specifies the game URL. Set `CHROMIUM_PATH` to use an existing
 Chromium binary. The script starts fresh desktop and landscape touch
-sessions, collects two acorns, glides to the first tree, stashes them,
+sessions, circles under the starting branch, returns to walking, collects
+two acorns, glides to the first tree, stashes them,
 climbs up to a branch and collects the next pair. It also checks pause,
 resume and returning to the main menu.
 

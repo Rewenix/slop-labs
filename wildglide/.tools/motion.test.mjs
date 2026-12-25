@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeForest, trunkAt, forests } from '../js/forests.js';
-import { Movement } from '../js/motion.js';
+import { Movement, gripping } from '../js/motion.js';
 import { Run } from '../js/game.js';
 import { flat, wrap } from '../js/math.js';
 
@@ -181,12 +181,14 @@ test('repeated spreading and folding cannot sustain or gain altitude', () => {
     p = m.p;
   walkFor(m, 195, { forward: 1 });
   m.look(wrap(p.theta - p.yaw), 1.4);
-  for (let i = 0; i < 490; i++) {
+  // The actual flight length depends on which side of a solid fork was
+  // passed. Include a catch on the side of another branch as a landing.
+  for (let i = 0; i < 900; i++) {
     const last = p.y;
     m.step(dt, { pressed: i === 0, jump: i % 42 < 36 });
-    if (p.mode === 'ground' || p.mode === 'branch' || p.mode === 'climb') break;
+    if (gripping(p)) break;
     if (i > 74) assert.ok(p.y < last);
   }
   assert.ok(m.totalGlide > 4);
-  assert.ok(['ground', 'branch', 'climb'].includes(p.mode));
+  assert.ok(gripping(p));
 });

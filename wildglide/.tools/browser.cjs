@@ -9,9 +9,12 @@ async function controls(page, mobile) {
   if (!mobile) {
     return {
       forward: () => page.keyboard.down('w'),
+      circle: () => page.keyboard.down('d'),
+      grip: () => page.keyboard.press('c'),
       jump: () => page.keyboard.down('Space'),
       stop: async () => {
         await page.keyboard.up('w');
+        await page.keyboard.up('d');
         await page.keyboard.up('Space');
       },
       action: () => page.keyboard.press('e'),
@@ -27,6 +30,7 @@ async function controls(page, mobile) {
   };
   const origin = await center(1, '#stick');
   const up = await center(1, '#stick', -0.45);
+  const right = { ...origin, x: origin.x + origin.y - up.y };
   const jump = await center(2, '#touchJump');
   return {
     forward: async () => {
@@ -34,6 +38,11 @@ async function controls(page, mobile) {
       await send('touchMove', [up]);
     },
     jump: () => send('touchStart', [up, jump]),
+    circle: async () => {
+      await send('touchStart', [origin]);
+      await send('touchMove', [right]);
+    },
+    grip: () => page.locator('#touchGrip').tap(),
     stop: () => send('touchEnd', []),
     action: () => page.locator('#touchHide').tap(),
     pause: () => page.locator('[data-action="pause"]').tap(),
@@ -65,6 +74,29 @@ async function play(browser, mobile) {
     await select('#play');
     await mode('play');
     const drive = await controls(page, mobile);
+    // Swing underneath, wait upside down, return to the crown, then
+    // deliberately change stance twice without falling off the limb.
+    const stance = (label) =>
+      page.waitForFunction(
+        (name) =>
+          !document.querySelector('#touchGrip').hidden &&
+          document.querySelector('#touchGrip span').textContent === name,
+        label
+      );
+    await stance('Grip');
+    await drive.grip();
+    await stance('Walk');
+    await drive.circle();
+    await page.waitForFunction(() => document.querySelector('#readout span').textContent === 'Hanging');
+    await drive.stop();
+    await stance('Top');
+    await drive.grip();
+    await stance('Grip');
+    await drive.grip();
+    await stance('Walk');
+    await drive.grip();
+    await stance('Grip');
+    console.log('Passed the branch circuit on', mobile ? 'landscape touch' : 'desktop');
     await drive.forward();
     await pair();
     await drive.jump();

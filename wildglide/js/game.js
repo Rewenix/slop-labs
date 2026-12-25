@@ -1,4 +1,4 @@
-import { Movement, gripping } from './motion.js';
+import { Movement, gripping, clinging } from './motion.js';
 import { Hunt } from './hunt.js';
 import { flat, dist, bearing, wrap } from './math.js';
 
@@ -62,7 +62,7 @@ export class Run {
       this.scan = 5;
       this.emit('scan');
     }
-    if (!this.start && (input.forward || input.right || input.pressed)) this.start = true;
+    if (!this.start && (input.forward || input.right || input.pressed || input.grip)) this.start = true;
     if (!this.start) {
       if (input.turn || input.tilt)
         this.move.look((input.turn || 0) * 2.52 * dt, (input.tilt || 0) * 1.76 * dt);
@@ -74,14 +74,19 @@ export class Run {
     if (input.pressed && gripping(p)) this.jumps++;
     // Honor the prompt the player actually saw. A few centimetres of
     // residual climbing velocity must not cancel an in-range button press.
-    const action = input.hide && !input.pressed && !this.cooldown && !p.mount && !this.dig;
+    const action = input.hide && !input.grip && !input.pressed && !this.cooldown && !p.mount && !this.dig;
+    const offered = !!this.limb;
     if (action && this.cache && this.carried && gripping(p)) this.beginHide();
     else if (action && this.limb) this.move.perch(this.limb);
-    this.move.step(dt, this.dig ? blank : input, this.carried > 0 && this.cache?.tree === p.tree);
+    this.move.step(
+      dt,
+      this.dig ? blank : input.grip ? { ...input, reach: this.limb } : input,
+      this.carried > 0 && this.cache?.tree === p.tree
+    );
     this.gather();
     this.cache = this.inReach();
     this.limb = this.move.nearbyLimb(this.limb);
-    if (action && !this.dig && !p.mount) {
+    if (action && !offered && !this.dig && !p.mount) {
       if (this.cache && this.carried && gripping(p)) this.beginHide();
       else if (this.limb) this.move.perch(this.limb);
       else {
@@ -98,7 +103,8 @@ export class Run {
   beginHide() {
     this.dig = 0.001;
     const p = this.p;
-    p.vx = p.vz = p.vy = p.climbSpeed = p.orbitSpeed = 0;
+    p.vx = p.vz = p.vy = p.climbSpeed = p.orbitSpeed = p.alongSpeed = 0;
+    p.returning = false;
   }
   gather() {
     const p = this.p;
@@ -167,7 +173,7 @@ export class Run {
   }
   hit(enemy) {
     const p = this.p;
-    if (this.invincible || this.result || this.practice || p.mode === 'climb') return;
+    if (this.invincible || this.result || this.practice || clinging(p)) return;
     this.hearts--;
     this.invincible = 5;
     this.dig = 0;

@@ -12,6 +12,9 @@ import { createLandmark } from './landmarks.js';
 import { createHawk, createFox } from './predators.js';
 import { V, Visibility } from './mesh.js';
 import { damp, wrap, dist } from './math.js';
+import { clinging } from './motion.js';
+import { cameraPoint } from './traverse.js';
+import { gripSurface } from './wood.js';
 import { Run } from './game.js';
 
 const { sin, cos, min } = Math;
@@ -58,6 +61,7 @@ export class ForestView {
     this.sunView = V();
     this.mobile = matchMedia('(pointer:coarse)').matches;
     this.paws = createPaws({ lowDetail: this.mobile || settings.quality === 'low' });
+    this.paws.gripRoot.traverse((child) => child.layers.set(1));
     this.post = new LightPass(r);
     this.scratch = new T.WebGLRenderTarget(4, 4);
   }
@@ -159,6 +163,7 @@ export class ForestView {
     r.render(scene, this.cam);
     this.m.uniforms.shadows.value = sh.map.texture;
     r.setRenderTarget(null);
+    scene.add(this.paws.gripRoot);
     progress(0.96);
     await tick();
   }
@@ -167,6 +172,8 @@ export class ForestView {
     this.fov = 73;
     this.clock = 0;
     this.headAngle = 0;
+    this.lastGrip = null;
+    this.sway = null;
     this.resize();
     return this.run;
   }
@@ -176,15 +183,40 @@ export class ForestView {
     const k = this.settings.reduced ? 0.14 : 1;
     const bob = (sin(p.step) * p.bob * 0.021 + sin(this.clock * 2.7) * 0.006 - p.bounce) * k;
     const roll = k * (p.bank + p.bob * 0.007 * cos(p.step * 0.5));
-    const fov =
-      73 + (p.mode === 'climb' ? 2 : 0) + k * (p.glide * 6.4 + min(p.speed * 0.32, 5.8) + p.impact * 0.89);
+    const fov = 73 + (clinging(p) ? 2 : 0) + k * (p.glide * 6.4 + min(p.speed * 0.32, 5.8) + p.impact * 0.89);
     this.fov = damp(this.fov, fov, 6, dt);
     cam.fov = this.fov;
     cam.updateProjectionMatrix();
-    cam.position.set(p.x, p.smoothY + bob, p.z);
+    const pos = cameraPoint(p);
+    if (p.mode === 'cling') pos.addScaledVector(p.frame.normal, bob * 0.56);
+    else pos.y += bob;
     this.headAngle = damp(this.headAngle, p.mode === 'climb' ? p.vy * 0.015 : 0, 7, dt);
     const pitch = p.pitch + k * (sin(p.step * 0.5) * p.bob * 0.005 + this.headAngle * cos(p.pitch));
-    cam.rotation.set(pitch, -p.yaw, roll, 'YXZ');
+    const desired = new T.Quaternion().setFromEuler(new T.Euler(pitch, -p.yaw, p.roll + roll, 'YXZ'));
+    const grip = p.mode === 'cling' ? p.branch : p.tree;
+    // Keep local look responsive through a catch or release. Fade the old
+    // head orientation out along the shortest arc, including inverted leaps.
+    if (grip !== this.lastGrip) {
+      const offset = cam.quaternion.clone().multiply(desired.clone().invert());
+      const angle = 2 * Math.acos(Math.min(1, Math.abs(offset.w)));
+      const delta = cam.position.clone().sub(pos);
+      const slide = 0.135 + Math.min(0.18, delta.length() * 0.125);
+      this.sway = { offset, delta, slide, time: 0, length: Math.max(slide, 0.165 + angle * 0.106) };
+      this.lastGrip = grip;
+    }
+    cam.quaternion.copy(desired);
+    cam.position.copy(pos);
+    if (this.sway) {
+      const m = this.sway;
+      m.time += dt;
+      const weight = 1 - T.MathUtils.smoothstep(m.time, 0, m.length);
+      cam.quaternion.premultiply(new T.Quaternion().slerp(m.offset, weight));
+      cam.position.addScaledVector(m.delta, 1 - T.MathUtils.smoothstep(m.time, 0, m.slide));
+      if (!weight) this.sway = null;
+    }
+    // A close branch still occludes the view. Keep the near plane outside
+    // the wood during brief changes from an upright to a prone posture.
+    this.run.move.bark.wood.clearEye(cam.position);
     cam.updateMatrixWorld();
   }
   draw(dt, custom = false, showHands = true) {
@@ -196,7 +228,7 @@ export class ForestView {
     cam.updateMatrixWorld();
     m.uniforms.seconds.value = time;
     const cl = m.uniforms.climbing;
-    cl.value = damp(cl.value, +(p.mode === 'climb'), 14, dt);
+    cl.value = damp(cl.value, +clinging(p), 14, dt);
     const level =
       this.settings.quality === 'low' ? 0.62 : this.settings.quality === 'auto' ? 0.38 + 0.62 * this.auto : 1;
     this.visibility.update(cam, level);
@@ -225,12 +257,6 @@ export class ForestView {
     };
     this.foxes.forEach((v, i) => animal(v, run.hunt.foxes[i], i));
     animal(this.bird, run.hunt.hawk, 2);
-    r.info.reset();
-    this.water?.render(r, cam, level < 0.82 ? 'low' : this.settings.quality);
-    r.setRenderTarget(null);
-    this.post.start(r);
-    r.render(scene, cam);
-    this.post.finish(this);
     if (showHands) {
       const sunDirection = this.sunView
         .copy(m.uniforms.lightDir.value)
@@ -238,6 +264,8 @@ export class ForestView {
       this.paws.update({
         dt,
         time,
+        camera: cam,
+        grip: gripSurface(p),
         aspect: cam.aspect,
         mode: p.mode,
         speed: p.speed,
@@ -256,6 +284,14 @@ export class ForestView {
         light: 0.82,
         reducedMotion: this.settings.reduced,
       });
+    } else this.paws.gripRoot.visible = false;
+    r.info.reset();
+    this.water?.render(r, cam, level < 0.82 ? 'low' : this.settings.quality);
+    r.setRenderTarget(null);
+    this.post.start(r);
+    r.render(scene, cam);
+    this.post.finish(this);
+    if (showHands) {
       r.clearDepth();
       r.render(this.paws.scene, this.paws.camera);
     }
@@ -268,6 +304,7 @@ export class ForestView {
       v.object.removeFromParent();
       v.dispose();
     }
+    this.paws.gripRoot.removeFromParent();
     this.food?.dispose();
     this.water?.dispose();
     disposeScene(this.scene);

@@ -40,6 +40,7 @@ let waitingToPause = false;
 const sound = new ForestSound(settings);
 const controls = new Controls(settings, {
   playing: () => state === 'play',
+  player: () => game?.p,
   grounded: () => game?.p.mode === 'ground',
   pause,
   mute,
@@ -109,8 +110,8 @@ async function fullscreen() {
 function guide() {
   const touch = controls.touch;
   $('guideMove').innerHTML = touch
-    ? 'Move with the <strong>left stick</strong> and drag to look. Push into a tree to climb or circle it. Tap <strong>Perch</strong> near a branch.'
-    : 'Move with <strong>WASD</strong>. Hold Shift to sprint. Look with the mouse or arrows. On a trunk, <strong>W/S</strong> climbs, <strong>A/D</strong> circles and <strong>E</strong> steps onto a branch.';
+    ? 'Move with the <strong>left stick</strong> and drag to look. Run into a trunk to climb. Tap <strong>Grip</strong> and push sideways to swing under a branch. Tap <strong>Fork</strong> to switch branches, <strong>Top</strong> or <strong>Walk</strong> to stand.'
+    : 'Move with <strong>WASD</strong>, sprint with Shift and look with the mouse or arrows. Run into a trunk to climb. Press <strong>E</strong> to take a branch or fork and <strong>C</strong> to grip or walk. Crawl with <strong>W/S</strong> and circle underneath with <strong>A/D</strong>.';
   $('guideJump').innerHTML = touch
     ? 'Tap <strong>Jump</strong> to leap. Hold and drag the button to glide and steer. Push forward to dive, pull back to slow down.'
     : 'Tap <strong>Space</strong> to leap. Hold it to glide. Look to steer, bank with <strong>A/D</strong>, dive with <strong>W</strong> or slow down with <strong>S</strong>.';
@@ -313,7 +314,7 @@ function frame(now) {
   const steps = Math.ceil(dt * 100);
   for (let i = 0; i < steps; i++) {
     game.update(dt / steps, input);
-    input.pressed = input.scan = input.hide = false;
+    input.pressed = input.scan = input.hide = input.grip = false;
   }
   sound.update(game);
   view.draw(dt);

@@ -1,3 +1,4 @@
+import { clinging } from './motion.js';
 import { clamp, damp, flat, lerp, random, sat, smooth, wrap, TAU } from './math.js';
 import { trunkAt } from './forests.js';
 const { hypot, abs, sin, cos, atan2, max, round } = Math;
@@ -166,7 +167,7 @@ export class Hunt {
       cfg = this.w.map,
       t = this.trails;
     const d = flat(p, f),
-      nearGround = p.y - p.ground < 1.55 && p.mode !== 'climb';
+      nearGround = p.y - p.ground < 1.55 && !clinging(p);
     const hunting =
       !this.practice &&
       this.grace <= 0 &&
@@ -270,7 +271,7 @@ export class Hunt {
     f.pitch = damp(f.pitch, clamp(-dy * 0.74, -0.55, 0.55), 10, dt);
   }
   safe(p) {
-    if (p.mode === 'climb' || p.y - p.ground < 1.56) return true;
+    if (clinging(p) || p.y - p.ground < 1.56) return true;
     const w = this.w;
     for (const l of w.landmarks)
       if (l.kind === 'tower' && l.dist(p.x, p.z) < 1 && p.y - l.y < 13.2) return true;

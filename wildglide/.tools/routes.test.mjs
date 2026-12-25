@@ -43,7 +43,7 @@ function play(id, hz, stick) {
       };
     }
     run.update(dt / steps, input);
-    const held = { ...input, pressed: false, hide: false };
+    const held = { ...input, pressed: false, hide: false, grip: false };
     for (let i = 1; i < steps; i++) run.update(dt / steps, held);
   }
 
@@ -108,14 +108,18 @@ function play(id, hz, stick) {
       .sort((a, b) => flat(a, tree) - flat(b, tree));
   const glide = { forward: 1, jump: true };
 
+  function catchTree(tree) {
+    until(
+      'catch tree ' + tree.id,
+      () => p.tree === tree && p.mode === 'climb',
+      () => approach(tree)
+    );
+  }
+
   // Line up on the outward side of the trunk. Steering around the trunk
   // changes the camera heading too, so both angles need to settle.
   function launch({ tree }, target, height, pitch) {
-    until(
-      'catch tree ' + tree.id,
-      () => p.tree === tree,
-      () => approach(tree)
-    );
+    catchTree(tree);
     const angle = () => wrap(bearing(tree, target) - p.theta);
     const heading = () => bearing(p, target);
     until(
@@ -136,8 +140,46 @@ function play(id, hz, stick) {
       .filter((n) => flat(n, tree) < 6 && n.y - tree.y > 3)
       .sort((a, b) => flat(a, tree) - flat(b, tree));
     assert.equal(pair.length, 2);
-    launch(cache, pair[0], pair[0].y - tree.y - 0.8, -0.09);
-    pair.forEach(collect);
+
+    // Approach the fork from the side, rotate onto its upper surface and
+    // crawl out to the pair before switching back to walking.
+    catchTree(tree);
+    const limb = tree.branches[0];
+    const height = limb.h + 0.95;
+    const theta = bearing(tree, pair[0]) - 1;
+    until(
+      'reach first fork',
+      () => run.limb?.limb === limb && Math.abs(height - p.h) < 0.24 && !run.cooldown,
+      () => {
+        const angle = wrap(theta - p.theta);
+        const right = Math.abs(angle) > 0.17 ? Math.sign(angle) : 0;
+        const forward = Math.abs(height - p.h) > 0.2 ? Math.sign(height - p.h) : 0;
+        frame({ forward, right }, bearing(p, pair[0]), -0.07);
+      }
+    );
+    frame({ grip: true });
+    until(
+      'grip first fork',
+      () => p.mode === 'cling' && p.branch === limb,
+      () => frame({})
+    );
+    assert.ok(Math.abs(wrap(p.orbit)) > 0.2, 'gripped the side of the branch');
+    until(
+      'circle to top',
+      () => Math.abs(wrap(p.orbit)) < 0.18,
+      () => frame({ right: -Math.sign(wrap(p.orbit)) })
+    );
+    until(
+      'collect branch pair',
+      () => pair.every((nut) => nut.taken),
+      () => frame({ forward: 1 })
+    );
+    frame({ grip: true });
+    until(
+      'resume walking on the branch',
+      () => p.mode === 'branch' && p.support === limb,
+      () => frame({})
+    );
   }
 
   // Straight ahead, with no camera assistance from the test driver.
@@ -157,7 +199,7 @@ function play(id, hz, stick) {
   stash(first);
 
   if (id === 2) {
-    // Maple Run: leap through the acorns behind the trunk, then glide to
+    // Maple Run: collect the acorns behind the trunk, then glide to
     // the next hollow without crossing the fox's hunting ground on foot.
     const east = hollow(10, 10),
       takeoff = hollow(16, -1);
@@ -205,8 +247,8 @@ function play(id, hz, stick) {
     stash(west);
     descend();
     collect(inner);
-    // In Pine Lake the second fox is close. Escape up the trunk and leap
-    // through the branch pair on the way back to the starting tree.
+    // In Pine Lake the second fox is close. Escape up the trunk and collect
+    // the branch pair on the way back to the starting tree.
     if (id === 1) branchPair(west);
     stash(world.opening.tree.cache);
   }

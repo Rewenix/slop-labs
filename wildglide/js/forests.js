@@ -118,7 +118,10 @@ function landscape(map) {
       y += 0.12 * sin(z * 1.52 + x * 1.01) * cos(x * 0.64 - z * 0.83) * smooth(2.1, 0.16, abs(bank));
       if (map.id === 1) y += smooth(10, 32, bank) * max(0, h + 1.6) * 0.8;
     }
-    y += slope * (map.id === 1 ? 13 : 7) * (1 + 0.4 * sin(atan2(z, x) * 6.5));
+    // Blend the ridges where the polar angle wraps on the west slope.
+    const polar = atan2(z, x);
+    y +=
+      slope * (map.id === 1 ? 13 : 7) * (1 + 0.4 * sin(polar * 6.5) * smooth(0, 0.27, Math.PI - abs(polar)));
     for (const l of landmarks) {
       let mix = smooth(6, 0.05, l.dist(x, z));
       if (map.id !== 0 && l.y === 0) mix *= smooth(-1.72, 0.35, shore(x, z));
@@ -187,6 +190,145 @@ function growBranch(tree, h, a, l, r, rng, perch = false) {
   const branch = { tree, h, a, l, r, points, perch };
   tree.branches.push(branch);
   return branch;
+}
+
+// Generate rigid side forks once, independent of graphics quality. Movement,
+// bark contacts and the near mesh all use these exact same tapered spines.
+function growForks(t, near) {
+  const rng = random(t.seed ^ 0x1afc51),
+    pine = t.kind === 2;
+  const tip = (p, angle, reach, rise, r) => ({
+    x: p.x + sin(angle) * reach,
+    y: p.y + rise,
+    z: p.z - cos(angle) * reach,
+    r,
+  });
+  t.wood = t.branches.slice();
+  for (const b of t.branches) {
+    b.children = [];
+    const add = (u, a, points, spray = false) => {
+      const limb = { tree: t, parent: b, u, a, points, r: points[0].r, h: points[0].y - t.y, spray };
+      b.children.push(limb);
+      t.wood.push(limb);
+    };
+    if (b.perch) {
+      for (let k = 0; k < 3; k++) {
+        const side = k === 1 ? -1 : 1,
+          u = [0.67, 0.88, 0.94][k];
+        const a = b.a + side * [1.45, 0.81, 0.65][k];
+        const from = { ...branchAt(b, u), r: 0.174 };
+        const elbow = tip(from, a, 0.94, k === 1 ? -0.55 : -0.29, 0.123);
+        const mid = tip(elbow, a + 0.18, 0.84, k === 1 ? -0.71 : 0.04, 0.082);
+        add(u, a, [from, elbow, mid, tip(mid, a - 0.33, 1.08, 0.32, 0.022)]);
+      }
+      continue;
+    }
+    const framing = t.id === 2 && t.x === -8 && b === t.branches[0];
+    const count = framing ? 1 : near && !pine ? 3 : 2;
+    for (let i = 0; i < count; i++) {
+      const u = rng.r(0.61, 0.93),
+        a = b.a + (i % 2 === 1 ? -1 : 1) * rng.r(0.62, 1.43);
+      const from = branchAt(b, u);
+      const rise = framing ? -0.61 : pine ? 0.29 : rng.r(0.36, 1.05);
+      from.r = clamp(from.r * 0.53, 0.068, 0.15);
+      const elbow = tip(from, a, rng.r(0.63, 1.12), rise * 0.21, from.r * 0.67);
+      add(u, a, [from, elbow, tip(elbow, a + rng.r(-0.39, 0.39), rng.r(0.45, 0.94), rise * 0.87, 0.027)]);
+    }
+    if (near) {
+      const u = rng.r(0.42, 0.58),
+        a = b.a + (rng() > 0.5 ? 1 : -1) * rng.r(0.91, 1.72);
+      const from = { ...branchAt(b, u), r: 0.102 };
+      add(u, a, [from, tip(from, a, rng.r(0.96, 1.53), rng.r(-0.43, 0.23), 0.038)], true);
+    }
+  }
+  t.leaders = [];
+  if (pine) return;
+  const count = t.kind === 0 ? 4 : 3,
+    angle = rng.r(0, TAU);
+  for (let i = 0; i < count; i++) {
+    const a = angle + (TAU * (i + rng() * 0.39)) / count;
+    const h = t.h * rng.r(0.52, 0.71),
+      base = trunkAt(t, h);
+    const length = rng.r(2.74, 4.78) * (0.76 + t.r * 0.26),
+      rise = t.h * rng.r(0.83, 0.99) - h;
+    const r = base.r * 0.55;
+    const points = [
+      { ...base, r },
+      tip(base, a + 0.17, length * 0.48, rise * 0.23, 0.19),
+      tip(base, a - 0.045, length * 0.75, rise * 0.62, 0.108),
+      tip(base, a + 0.045, length, rise, 0.048),
+    ];
+    const limb = { tree: t, a, h, r, l: length, points, leader: true };
+    t.wood.push(limb);
+    t.leaders.push(limb);
+  }
+}
+
+// Leave space between the stiff boughs at the base of each fork.
+// Dense fans of greenery beyond them consist of supple shoots.
+function roomForBough(t, p) {
+  if (p.y - t.y > t.maxH - 0.62 && p.y - t.y < t.maxH + 1.54) return false;
+  for (const limb of t.wood) {
+    if (limb.parent) continue;
+    for (let i = 1; i < limb.points.length; i++) {
+      const a = limb.points[i - 1],
+        b = limb.points[i],
+        dx = b.x - a.x,
+        dz = b.z - a.z;
+      const u = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz), 0, 1);
+      const dy = max(0, abs(p.y - lerp(a.y, b.y, u)) - 0.4);
+      if (hypot(p.x - a.x - u * dx, p.z - a.z - u * dz, dy) < lerp(a.r, b.r, u) + 0.56) return false;
+    }
+  }
+  return true;
+}
+
+// Crown boughs are rigid like the lower branches. Reserve one open
+// sector per whorl so there is a path between the denser upper forks.
+function growCrown(t, near) {
+  const pine = t.kind === 2;
+  t.crown = [];
+  const rng = random(t.seed ^ 0x6e5f91);
+  const point = (p, a, l, rise, r) => ({ x: p.x + l * sin(a), y: p.y + rise, z: p.z - l * cos(a), r });
+  const count = pine ? (near ? 14 : 12) : near ? 12 : 9;
+  let a = rng.r(0, TAU);
+  for (let j = 0; j < count; j++) {
+    const f = j / count;
+    // Let the leader rise out of the densest part of the crown. The top
+    // handhold is between its lower boughs and its final spray of leaves.
+    const level = t.h * (pine ? 0.4 + 0.607 * f : 0.62 + 0.34 * f);
+    const high = level > t.maxH + 0.12;
+    const h = pine
+      ? level
+      : high
+        ? max(level, min(t.h - 0.2, t.maxH + 1.9))
+        : min(level, t.maxH - 1.82 - 0.36 * cos(12 * f));
+    const base = trunkAt(t, h);
+    a += 2.412;
+    const n = pine ? 6 : 2;
+    for (let k = 0; k < n; k++) {
+      const dir = a + (k * TAU) / n + rng.r(-0.19, 0.19);
+      const reach = (pine ? 0.91 - f * 0.77 : 0.9 - f * 0.64) * (t.r + 2.55) * rng.r(0.76, 1.38);
+      let dy = pine ? rng.r(-1.22, 0.19) + 0.21 * f : rng.r(0.73, 2.39);
+      if (!high && t.maxH - h < 3.6) dy = dy * 0.37 - 0.29;
+      if (t.id === 0 && pine && f < 0.23 && cos(dir) > 0.02) continue;
+      if (t.id === 1 && pine && h < 13.3 && cos(dir) < 0.62) continue;
+      let limb = null;
+      const q = point(base, dir + 0.08, base.r + 0.46, (dy * 0.88 * (base.r + 0.46)) / reach, 0);
+      if ((pine ? k % 3 === 0 : !k || high) && reach > base.r + 0.63 && roomForBough(t, q)) {
+        const r = min(0.095, base.r * (pine ? 0.23 : 0.44));
+        const points = [
+          { ...base, r },
+          point(base, dir + 0.1, reach * 0.66, dy * 0.54, 0.055),
+          point(base, dir, reach, dy, 0.024),
+        ];
+        limb = { tree: t, a: dir, h, r, l: reach, points, crown: true };
+        t.wood.push(limb);
+      }
+      t.crown.push({ limb, dir, dy, reach, base, f, k });
+    }
+  }
+  t.crownAngle = a;
 }
 
 export function makeForest(id) {
@@ -304,6 +446,8 @@ export function makeForest(id) {
       if (t === target && cos(a) < -0.54 && h < 12) a += Math.PI;
       growBranch(t, h, a, rng.r(3.2, 5.5) + t.r * 0.81, min(0.58, t.r * 0.49) * rng.r(0.81, 1.14), rng);
     }
+    growForks(t, dist < map.radius - 1);
+    growCrown(t, dist < map.radius - 1);
     branches.push(...t.branches);
     if (dist > map.radius - 4) continue;
     if (!t.cache && (t.id < 10 || (t.id % 6 === 0 && dist < 40))) {
@@ -351,9 +495,16 @@ export function makeForest(id) {
     if (trees.some((t) => flat(p, t) < r + t.r + 0.61) || nuts.some((n) => flat(p, n) < r + 0.6)) continue;
     const y = height(x, z);
     if (y < map.water - 1.12) continue;
+    // Sink the downhill edge into the soil. Otherwise a steep approach to
+    // a take-off rock can lift the squirrel a full metre in a single step.
+    let rim = y;
+    for (let j = 0; j < 10; j++) {
+      const angle = (j * TAU) / 10;
+      rim = min(rim, height(x + (r + 0.16) * sin(angle), z + (r + 0.16) * cos(angle)));
+    }
     rocks.push({
       x,
-      y: y - 0.09,
+      y: min(y - 0.09, rim + 0.035),
       z,
       r,
       k: rng.r(0.33, 0.87),

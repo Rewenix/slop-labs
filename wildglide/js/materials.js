@@ -122,10 +122,12 @@ const solid =
       float mossWeight=mask;
       if(mask<-.5){
         bool twig=mask< -2.;
-        float distanceFromEye=length(pos-cameraPosition);
-        float clearance=twig?mix(.38,1.91,climbing):.29*climbing;
-        float fade=smoothstep(clearance,clearance+mix(.028,twig?.63:.22,climbing),distanceFromEye);
-        if(fade<1.&&fade<hash(gl_FragCoord.xy))discard;
+        if(twig){
+          float distanceFromEye=length(pos-cameraPosition);
+          float clearance=mix(.38,.82,climbing);
+          float fade=smoothstep(clearance,clearance+.45,distanceFromEye);
+          if(fade<1.&&fade<hash(gl_FragCoord.xy))discard;
+        }
         mossWeight=twig?0.:-mask-1.;
       }
       if(mossWeight>.005){
@@ -164,7 +166,9 @@ const foliage =
       alpha*=mix(smoothstep(.04,.31,edge),1.,smoothstep(4.,8.,d));
     #endif
     #ifdef GROUND_COVER
-      if(d<.74)alpha*=smoothstep(.21,.74,d);
+      // Soft leaves can bend out of the way of the squirrel's face and
+      // forearms without making the supporting limb disappear.
+      if(d<1.38)alpha*=smoothstep(.21+.49*climbing,.74+.64*climbing,d);
     #endif
     #ifdef SPRIG
       alpha*=smoothstep(.75,2.13,d-2.37*ahead)*(1.-smoothstep(5.89,7.44,d));

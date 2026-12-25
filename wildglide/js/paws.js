@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { createGrip } from './grip.js';
 
 const { sin, cos, PI, max, min, abs } = Math;
 const {
@@ -304,6 +305,7 @@ function forelimb(compact) {
     1.75
   );
 
+  const clawTips = [];
   fingers.forEach((finger, i) => {
     const bone = 2 + i * 3;
     const { length: L, width: W } = finger;
@@ -342,6 +344,8 @@ function forelimb(compact) {
       [0.64, 0.021, 0.03, -0.394, 0, 0xc2986d, 2],
       [0.68, 0.003, 0.003, -0.53, 0, 0xe1bf8d, 2],
     ].map(([y, rx, rz, z, ...rest]) => [0.94 * L + y * W * 1.03, rx * W, rz * W, z * W * 0.92, ...rest]);
+    const [tipY, , , tipZ] = claw.at(-1);
+    clawTips.push(new Vector3(finger.x, finger.y + tipY, finger.z + tipZ));
     sweep(claw, compact ? 8 : 11, skin, 0, 0.22, finger, true);
   });
   // Group strand indices from fingertips to elbow. The lower viewport
@@ -352,6 +356,7 @@ function forelimb(compact) {
   });
   const result = mesh.finish();
   result.userData.cutoffs = cutoffs;
+  result.userData.clawTips = clawTips;
   return result;
 }
 
@@ -429,8 +434,127 @@ function membrane(compact) {
   return mesh.finish();
 }
 
+// Neck, folded flanks and the flattened brush glimpsed in a steep look down.
+// Model in metres, with a second skin joint for the tail's counterbalance.
+function back(compact) {
+  const mesh = compact ? buffers(7000, 3400) : buffers(12500, 5800);
+  const random = randomSource(15365),
+    n = compact ? 18 : 28;
+  // Forward distance from the shoulders, width, thickness, outward offset.
+  const profile = [
+    [0.158, 0.004, 0.004, 0],
+    [0.143, 0.082, 0.046, 0.001],
+    [0.107, 0.145, 0.088, 0.008],
+    [0.064, 0.186, 0.114, 0.014],
+    [0.017, 0.204, 0.123, 0.012],
+    [-0.066, 0.21, 0.122, 0.01],
+    [-0.14, 0.2, 0.125, 0.006],
+    [-0.22, 0.184, 0.131, 0],
+    [-0.31, 0.188, 0.139, -0.004],
+    [-0.39, 0.206, 0.143, -0.003],
+    [-0.47, 0.212, 0.14, 0.006],
+    [-0.55, 0.18, 0.12, 0.011],
+    [-0.615, 0.128, 0.088, 0.022],
+    [-0.654, 0.07, 0.057, 0.032],
+    [-0.7, 0.052, 0.045, 0.041],
+    [-0.77, 0.066, 0.052, 0.053],
+    [-0.86, 0.084, 0.061, 0.082],
+    [-0.96, 0.102, 0.069, 0.132],
+    [-1.06, 0.113, 0.072, 0.2],
+    [-1.16, 0.119, 0.076, 0.279],
+    [-1.25, 0.115, 0.076, 0.366],
+    [-1.335, 0.106, 0.066, 0.457],
+    [-1.399, 0.084, 0.052, 0.53],
+    [-1.44, 0.048, 0.03, 0.572],
+    [-1.452, 0.005, 0.006, 0.589],
+  ];
+  const cream = new Color(0xe4c79d),
+    dark = new Color(0x392c27),
+    brindle = new Color(0x846355);
+  const rings = profile.map(([y, w, d, z]) => {
+    const tail = smoothstep(-y, 0.61, 0.8);
+    const skin = [0, 1, tail];
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const u = i / n,
+        angle = tau * u,
+        flank = cos(angle);
+      // Tucked haunches broaden the flank just above the base of the tail.
+      const hip = smoothstep(-y, 0.19, 0.38) * (1 - smoothstep(-y, 0.45, 0.64));
+      const outer = smoothstep(abs(sin(angle)), 0.58, 0.91);
+      const x = w * sin(angle) * (1 + 0.56 * hip * outer + 0.44 * tail);
+      const p = new Vector3(
+        x,
+        y + 0.046 * hip * outer,
+        z + d * flank * (1 + 0.35 * tail) - 0.048 * hip * outer
+      );
+      const edge = flank + 0.045 * sin(37 * y + 12 * angle);
+      const color = new Color(0x8c6448).lerp(brindle, smoothstep(edge, 0.45, 1));
+      const stripe = 1 - smoothstep(abs(edge - 0.51), 0.04, 0.34);
+      color.lerp(dark, 0.64 * stripe).lerp(cream, 0.83 * (1 - smoothstep(edge, 0.04, 0.47)));
+      color.lerp(dark, tail * (0.24 + 0.55 * smoothstep(-y, 1.19, 1.35)));
+      color.multiplyScalar(
+        1 -
+          0.48 * hip * (1 - smoothstep(abs(outer - 0.46), 0, 0.41)) -
+          0.21 * smoothstep(flank, 0.86, 1) +
+          0.09 * sin(8 * angle + sin(12 * y))
+      );
+      const v = -y * 5.6;
+      return { p, color, skin, u: u * 5.7, v, tail };
+    });
+  });
+  const dir = new Vector3(),
+    across = new Vector3(),
+    normal = new Vector3(),
+    pt = new Vector3();
+  const color = new Color();
+  for (let i = 0; i < rings.length; i++)
+    for (let j = 0; j <= n; j++) {
+      const ring = rings[i],
+        a = ring[j];
+      dir.subVectors(rings[min(rings.length - 1, i + 1)][j].p, rings[max(i - 1, 0)][j].p).normalize();
+      across.subVectors(ring[(j + 1) % n].p, ring[(j + n - 1) % n].p).normalize();
+      normal.crossVectors(dir, across).normalize();
+      a.id = mesh.vertex(a.p, normal, a.u, a.v, a.color, a.skin, 0, dir);
+      if (!i || !j) continue;
+      const b = rings[i - 1][j],
+        c = ring[j - 1],
+        d = rings[i - 1][j - 1];
+      mesh.triangle(a.id, b.id, c.id);
+      mesh.triangle(b.id, d.id, c.id);
+      // Down lies flat at the neck and fans into long guard hairs on the brush.
+      const count = Math.floor((compact ? 5.8 : 7.6) * (0.58 + 0.42 * max(0, normal.z)) + random());
+      for (let k = 0; k < count; k++) {
+        const s = random(),
+          t = random();
+        pt.lerpVectors(a.p, b.p, s).lerp(across.lerpVectors(c.p, d.p, s), t);
+        dir
+          .subVectors(a.p, b.p)
+          .normalize()
+          .addScaledVector(normal, 0.18 + random() * 0.27);
+        dir.x += 0.22 * (random() - 0.5);
+        const width = (0.00039 + random() * 0.00058) * (compact ? 1.32 : 1);
+        const length = (0.026 + a.tail * 0.072) * (0.51 + random() * 0.68);
+        color.copy(a.color).multiplyScalar(0.58 + 0.8 * random());
+        if (random() < 0.15) color.lerp(cream, 0.12);
+        const u = lerp(a.u, c.u, t),
+          v = lerp(a.v, b.v, s);
+        const id = mesh.vertex(pt, normal, u, v, color, a.skin, 0, dir, -width);
+        mesh.vertex(pt, normal, u, v, color, a.skin, 0, dir, width);
+        pt.addScaledVector(dir, length);
+        mesh.vertex(pt, normal, u, v + 0.16, color.multiplyScalar(1.15), a.skin, 0, dir);
+        mesh.triangle(id, id + 1, id + 2);
+      }
+    }
+  return mesh.finish();
+}
+
 const vertexShader = `
   uniform mat4 bones[${boneCount}];
+  #ifdef WORLD_GRIP
+  uniform mat4 upperArm;
+  uniform mat4 shoulder;
+  uniform float furScale;
+  #endif
   uniform float spread;
   uniform float flank;
   uniform float flutter;
@@ -447,6 +571,17 @@ const vertexShader = `
   void main() {
     mat4 skin = bones[int(joints.x)] * (1.0-joints.z) + bones[int(joints.y)] * joints.z;
     vec3 p = position;
+    float width = strand.w;
+    #ifdef WORLD_GRIP
+    // The upper arm and shoulder are only visible when the camera turns
+    // back along a branch. In the first-person overlay the elbow is offscreen.
+    float elbowWeight = 1.0 - smoothstep(-7.75,-4.75,p.y);
+    float shoulderWeight = 1.0 - smoothstep(-13.0,-10.0,p.y);
+    skin += (upperArm-skin)*elbowWeight;
+    skin += (shoulder-skin)*shoulderWeight;
+    p.xz *= smoothstep(-20.0,-13.0,p.y);
+    width *= furScale;
+    #endif
     if (joints.w > 2.5) {
       p.z += uv.y * (.085*sin(flutter + uv.x*16.0 - uv.y*5.0)
          + .045*sin(flutter*1.52 - uv.y*9.0 + uv.x*8.0));
@@ -457,7 +592,7 @@ const vertexShader = `
     n = normalize(normalMatrix * mat3(skin) * normal);
     // Keep each tapered hair camera-facing without rotating its surface normal.
     view = -eye.xyz;
-    eye.xyz += strand.w * normalize(cross(t,view) + vec3(1e-5));
+    eye.xyz += width * normalize(cross(t,view) + vec3(1e-5));
     gl_Position = projectionMatrix * eye;
     tex = uv + (joints.w<1.5 ? vec2(.17,.43)*flank : vec2(.0));
     albedo = color;
@@ -470,6 +605,7 @@ const fragmentShader = `
   uniform vec3 sunlight;
   uniform vec3 lightDir;
   uniform float exposure;
+  uniform vec3 skyUp;
   varying vec2 tex;
   varying vec3 albedo;
   varying vec3 n;
@@ -486,7 +622,7 @@ const fragmentShader = `
     float backlit = max(0.0, -dot(V,lightDir));
     float fibre = texture2D(grain,tex).r - .50;
     float brightness = .99 + fibre * 1.05;
-    vec3 ambient = mix(vec3(.21,.17,.15), vec3(.47,.56,.67), N.y*.5+.5);
+    vec3 ambient = mix(vec3(.21,.17,.15), vec3(.47,.56,.67), dot(N,skyUp)*.5+.5);
     vec3 diffuse = ambient + sunlight * (max(lit,0.0)*.89 + .09);
     float shine = pow(max(dot(H,N),0.0),22.0);
     vec3 spec = vec3(.0);
@@ -505,7 +641,7 @@ const fragmentShader = `
       // Layered translucent keratin with a tighter reflection on the ridge.
       brightness = 1.0 + fibre*.37;
       spec = sunlight*(.15*shine + .35*pow(shine,4.0))
-        + vec3(.14,.105,.065)*rim + vec3(.12,.125,.13)*pow(max(N.y,.0),14.0)
+        + vec3(.14,.105,.065)*rim + vec3(.12,.125,.13)*pow(max(dot(N,skyUp),.0),14.0)
         + vec3(.38,.19,.075)*backlit*(.20+rim);
     } else {
       float scatter = .17 + .39*smoothstep(-.8,.7,lit) + 1.12*backlit;
@@ -521,64 +657,7 @@ const fragmentShader = `
   }
 `;
 
-// A few soft contact spots on the bark. Only the patch of trunk in view
-// receives them, and they sit behind all the actual forepaw geometry.
-function contactSpots() {
-  const shape = [],
-    centers = [],
-    radii = [],
-    triangles = [];
-  function spot(x, y, z, bone, radius, strength) {
-    const start = shape.length / 3;
-    for (let i = 0; i < 4; i++) {
-      shape.push(i & 1 ? 1 : -1, i & 2 ? 1 : -1, 0);
-      centers.push(x, y, z, bone);
-      radii.push(radius, strength);
-    }
-    triangles.push(start, start + 1, start + 2, start + 2, start + 1, start + 3);
-  }
-  spot(0, 0.84, 0, 1, 1.96, 0.29);
-  fingers.forEach((f, i) => {
-    const tip = 4 + 3 * i;
-    spot(f.x, f.y + 0.6 * f.length, f.z, tip - 1, 0.88, 0.34);
-    spot(f.x, f.y + 0.95 * f.length, f.z, tip, 0.65, 0.47);
-    spot(f.x, f.y + f.length + 0.49, f.z - 0.28, tip, 0.43, 0.65);
-  });
-  const result = new THREE.BufferGeometry();
-  result.setAttribute('position', new THREE.Float32BufferAttribute(shape, 3));
-  result.setAttribute('centerBone', new THREE.Float32BufferAttribute(centers, 4));
-  result.setAttribute('radiusAlpha', new THREE.Float32BufferAttribute(radii, 2));
-  result.setIndex(triangles);
-  return result;
-}
-
-const shadowVertex = `
-  uniform mat4 bones[${boneCount}];
-  attribute vec4 centerBone;
-  attribute vec2 radiusAlpha;
-  varying vec4 spot;
-  void main() {
-    vec4 eye = modelViewMatrix * bones[int(centerBone.w)] * vec4(centerBone.xyz,1.0);
-    eye.xy += position.xy * radiusAlpha.x;
-    eye.y -= .07;
-    gl_Position = projectionMatrix * eye;
-    gl_Position.z = gl_Position.w * .99999;
-    spot = vec4(position.xy, radiusAlpha.y, gl_Position.x / gl_Position.w);
-  }
-`;
-const shadowFragment = `
-  uniform vec2 bark;
-  uniform float pressure;
-  varying vec4 spot;
-  void main() {
-    float fade = smoothstep(bark.x,bark.x+.06,spot.w) * (1.-smoothstep(bark.y-.06,bark.y,spot.w));
-    float a = max(0.,1.0-dot(spot.xy,spot.xy));
-    gl_FragColor = vec4(.008,.003,.001,a*a*fade*spot.z*pressure);
-    #include <colorspace_fragment>
-  }
-`;
-
-function limb(side, geometry, wing, spots, texture, scene) {
+function makeRig(side, texture, world) {
   const bones = Array.from({ length: boneCount }, () => new Matrix4());
   const uniforms = {
     grain: { value: texture },
@@ -589,40 +668,19 @@ function limb(side, geometry, wing, spots, texture, scene) {
     exposure: { value: 1 },
     spread: { value: 0 },
     flutter: { value: 0 },
-    bark: { value: new THREE.Vector2(-1, 1) },
-    pressure: { value: 0 },
+    skyUp: { value: new Vector3(0, 1, 0) },
+    upperArm: { value: new Matrix4() },
+    shoulder: { value: new Matrix4() },
+    furScale: { value: 1 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader,
     fragmentShader,
+    defines: world ? { WORLD_GRIP: 1 } : {},
     side: THREE.DoubleSide,
     toneMapped: false,
   });
-  const hand = new THREE.Mesh(geometry, material);
-  const sail = new THREE.Mesh(wing, material);
-  const shadow = new THREE.Mesh(
-    spots,
-    new THREE.ShaderMaterial({
-      uniforms,
-      vertexShader: shadowVertex,
-      fragmentShader: shadowFragment,
-      transparent: true,
-      depthWrite: false,
-      toneMapped: false,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
-    })
-  );
-  const name = side > 0 ? 'Right' : 'Left';
-  hand.name = name + ' forepaw';
-  sail.name = name + ' patagium';
-  shadow.name = name + ' grip shadow';
-  for (const mesh of [hand, sail, shadow]) {
-    mesh.frustumCulled = false;
-    mesh.scale.x = side;
-    scene.add(mesh);
-  }
   const angles = new THREE.Euler(0, 0, 0, 'ZXY');
   const bend = new Matrix4();
   const pivot = new Vector3();
@@ -656,7 +714,22 @@ function limb(side, geometry, wing, spots, texture, scene) {
       joint(j + 2, j + 1, f.x, f.y + f.length * 0.72, f.z, rad * (-10 - 24 * curl), 0, -fan * 0.28 * curl);
     });
   }
-  return { side, pose, hand, sail, shadow, uniforms, material };
+  return { side, pose, uniforms, material };
+}
+
+function limb(side, geometry, wing, texture, scene) {
+  const rig = makeRig(side, texture, false);
+  const hand = new THREE.Mesh(geometry, rig.material);
+  const sail = new THREE.Mesh(wing, rig.material);
+  const name = side > 0 ? 'Right' : 'Left';
+  hand.name = name + ' forepaw';
+  sail.name = name + ' patagium';
+  for (const mesh of [hand, sail]) {
+    mesh.frustumCulled = false;
+    mesh.scale.x = side;
+    scene.add(mesh);
+  }
+  return { ...rig, hand, sail };
 }
 
 // Separate projection keeps the squirrel's scale independent of sprint FOV,
@@ -666,17 +739,14 @@ export function createPaws({ lowDetail = globalThis.matchMedia?.('(pointer: coar
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 65);
   const coat = undercoat();
   const geometry = forelimb(lowDetail),
-    wing = membrane(lowDetail),
-    spots = contactSpots();
-  const arms = [-1, 1].map((side) => limb(side, geometry, wing, spots, coat, scene));
-  let climb = 0,
-    glide = 0,
+    wing = membrane(lowDetail);
+  const arms = [-1, 1].map((side) => limb(side, geometry, wing, coat, scene));
+  const grip = createGrip(geometry, fingers, (side) => makeRig(side, coat, true), back(lowDetail));
+  let glide = 0,
     air = 0,
     perch = 0,
-    run = 0,
-    scramble = 0;
+    run = 0;
   let stride = 0.7,
-    pawPhase = 0.3,
     bank = 0,
     look = 0,
     lateral = 0,
@@ -684,21 +754,19 @@ export function createPaws({ lowDetail = globalThis.matchMedia?.('(pointer: coar
   let clock = 0,
     flutter = 0,
     exposure = 1,
-    yaw = 0,
-    radius = 0.8,
     lastTime = Infinity;
 
   function update(s) {
-    const { mode, aspect, speed, vy, dt } = s;
-    if (s.time < lastTime) {
+    const { mode, aspect, speed, dt } = s;
+    const restart = s.time < lastTime;
+    const gripping = mode === 'climb' || mode === 'cling';
+    if (restart) {
       // A new run can reuse the renderer, even across a map change.
-      climb = +(mode === 'climb');
       glide = +(mode === 'glide');
       perch = +(mode === 'branch');
       air = +(mode === 'air');
-      run = scramble = bank = lateral = contact = clock = flutter = 0;
+      run = bank = lateral = contact = clock = flutter = 0;
       stride = 0.7;
-      pawPhase = 0.3;
       look = s.pitch;
       exposure = s.light;
     }
@@ -709,12 +777,10 @@ export function createPaws({ lowDetail = globalThis.matchMedia?.('(pointer: coar
     }
     const ease = (value, target, rate = 13) => approach(value, target, rate, dt);
     const motion = s.reducedMotion ? 0.24 : 1;
-    climb = ease(climb, +(mode === 'climb'));
     glide = ease(glide, +(mode === 'glide'), 9);
     air = ease(air, +(mode === 'air'));
     perch = ease(perch, +(mode === 'branch'));
     run = ease(run, mode === 'ground' || mode === 'branch' ? smoothstep(speed, 0.15, 6) : 0);
-    scramble = ease(scramble, mode === 'climb' ? smoothstep(max(speed, abs(vy)), 0.05, 3) : 0);
     bank = ease(bank, s.turn, 8);
     look = ease(look, s.pitch, 10);
     lateral = ease(lateral, s.strafe, 10);
@@ -722,110 +788,55 @@ export function createPaws({ lowDetail = globalThis.matchMedia?.('(pointer: coar
     exposure = ease(exposure, s.light, 9);
     clock += dt;
     flutter += dt * (7 + min(speed, 21)) * motion;
-    // A complete gait cycle spans two footfalls. Keep the stroke tied
-    // to distance, including when the player reverses on the trunk.
+    // A complete gait cycle spans two footfalls.
     stride += (dt * PI * min(speed, 9.8)) / 1.07;
-    pawPhase += ((dt * min(max(speed, abs(vy)), 7.75)) / 1.78) * (vy < -0.15 ? -1 : 1) * scramble;
+
     const wide = clamp(aspect - 16 / 9, -0.8, 0.65);
     const bury = sin(PI * s.dig);
     const breath = sin(clock * 2.87);
     // Flaring lifts and cups the wrists. During a dive the paws flatten
     // and trail back a little, maintaining an open view along the flight path.
     const flare = clamp(look * 0.82 - (speed - 12) * 0.043, -1, 1) * glide * motion;
-    // Estimate both edges of the cylindrical trunk in the world camera.
-    // The paw nearest the visible edge stays planted as the player looks
-    // around. Over the shoulder both arms are below the field of view.
-    if (mode === 'climb') {
-      yaw = s.barkAngle ?? 0;
-      radius = s.barkRadius ?? 0.8;
-    }
-    const halfBark = Math.asin(radius / (radius + 0.46));
-    const halfFov = Math.tan(37.5 * rad) * aspect;
-    const lens = clamp(cos(look) + 0.24 * sin(look), 0.64, 1.04) / halfFov;
-    const project = (angle) => Math.tan(clamp(angle, -1.47, 1.47)) * lens;
-    const left = project(yaw - halfBark),
-      right = project(yaw + halfBark);
-    const facing = 1 - smoothstep(abs(yaw), 1.58, 2.14);
-    const gripWeight = climb * facing;
-    const sideView = smoothstep(abs(yaw), 0.12, 1.59);
+    // On bark, both arms are part of the world. The right one alone
+    // switches to the held acorn's projection for the short offering pose.
+    const offering = gripping && s.dig > 0.09 && s.dig < 0.9;
+    grip.update(s, gripping && s.grip, offering, restart);
     const narrow = max(0, -wide);
     let visibleLength = 0;
-    for (const { side, pose, hand, sail, shadow, uniforms } of arms) {
-      const near = side * yaw < 0 ? sideView : 0;
-      const edge = lerp((0.47 + 0.18 * smoothstep(radius, 0.18, 0.65)) * halfBark, halfBark - 0.077, near);
-      const at = project(yaw + side * edge);
-      const stretch = max(0, abs(at) - 0.89);
-      const target = Math.sign(at) * (min(abs(at), 0.89) + stretch / (1 + stretch * 1.9));
-      const margin = 0.012 + 0.073 * smoothstep(abs(at), 0.77, 1.1);
-      const wrist = side * target + ((0.09 + margin * near) * 1.78) / aspect;
+    for (const { side, pose, hand, sail, uniforms } of arms) {
+      if (gripping && (!offering || side < 0)) {
+        hand.visible = sail.visible = false;
+        continue;
+      }
       const step = sin(stride) * side * run * motion;
       const pump = cos(stride) * side * run * motion;
-      // A quick open-paw recovery followed by a longer loaded stroke.
-      // Both paws cling during the brief handover. Reverse this for descent.
-      const cycle = THREE.MathUtils.euclideanModulo(pawPhase + side * 0.25, 1);
-      const pull = cycle < 0.39 ? -cos((PI * cycle) / 0.39) : cos((PI * (cycle - 0.39)) / 0.61);
-      const preferred = lerp(side > 0 ? 1 : 0.14, near > 0 ? 1 : 0.14, sideView * climb);
-      const reach = s.reach * preferred * (1 - glide);
-      const paw = (pull * (0.36 + 0.64 * scramble) * motion + side * 0.05) * gripWeight;
-      const lift = sin(PI * min(1, cycle / 0.39)) * scramble * gripWeight * motion;
+      const reach = s.reach * (side > 0 ? 1 : 0.14) * (1 - glide);
       const scoop = sin(s.dig * tau * 2.15) * side * bury * motion;
       const flap = sin(clock * 5.4 + side * 0.4) * glide * motion;
       const roll = clamp(0.76 * bank + 0.32 * lateral, -1, 1) * motion;
       const weight = glide * side * roll;
 
-      let nx =
-        lerp(0.59, wrist, climb * smoothstep(facing, 0, 0.18)) +
-        air * 0.055 +
-        glide * (0.074 + 0.04 * wide) -
-        perch * 0.025;
-      let ny = -0.93 + climb * 0.22 + air * 0.11 + glide * (0.47 - 0.075 * narrow) + perch * 0.065;
-      ny -= climb * (1 - facing) * 1.03 + gripWeight * 0.115 * (1 - smoothstep(abs(at), 0.1, 0.33));
-      ny -= 0.85 * near * climb * (1 - climb);
-      let depth = 15.95 - climb * 0.65 + glide * (0.83 - wide * 0.74);
-      nx += -0.035 * step - 0.028 * paw + 0.034 * lift - side * roll * (0.024 - gripWeight * 0.018);
-      nx -= (reach * 0.272 + bury * 0.16 + scoop * 0.042) * (1 - 0.91 * climb * near);
+      let nx = 0.59 + air * 0.055 + glide * (0.074 + 0.04 * wide) - perch * 0.025;
+      let ny = -0.93 + air * 0.11 + glide * (0.47 - 0.075 * narrow) + perch * 0.065;
+      let depth = 15.95 + glide * (0.83 - wide * 0.74);
+      nx += -0.035 * step - side * roll * 0.024;
+      nx -= reach * 0.272 + bury * 0.16 + scoop * 0.042;
       nx += 0.022 * flare;
-      ny += 0.094 * step + 0.19 * paw + 0.043 * lift - 0.078 * weight + 0.012 * flap;
-      ny += (0.34 - 0.13 * climb) * reach + 0.104 * bury + 0.087 * scoop + 0.033 * flare;
+      ny += 0.094 * step - 0.078 * weight + 0.012 * flap;
+      ny += 0.34 * reach + 0.104 * bury + 0.087 * scoop + 0.033 * flare;
       ny +=
         motion *
         (0.012 * breath + 0.08 * contact - 0.045 * clamp(look, -1, 1) + 0.01 * side * cos(clock * 2.2));
-      depth += 1.22 * step + 0.61 * paw - 1.06 * lift + 3.3 * reach + 0.76 * scoop + 0.5 * flare;
+      depth += 1.22 * step + 3.3 * reach + 0.76 * scoop + 0.5 * flare;
       const armAngle =
-        42 -
-        climb * 10 -
-        air * 17 -
-        glide * (104 + wide * 15 - narrow * 11) -
-        6 * step +
-        6 * reach +
-        1.4 * weight;
-      const armTilt = -36 + climb * (6 + near * 14) - air * 4 + glide * 13 - 5 * pump - 3 * flare;
+        42 - air * 17 - glide * (104 + wide * 15 - narrow * 11) - 6 * step + 6 * reach + 1.4 * weight;
+      const armTilt = -36 - air * 4 + glide * 13 - 5 * pump - 3 * flare;
       const wristAngle =
-        39 -
-        climb * (21 - near * 29) -
-        air * 22 -
-        glide * 76 +
-        7 * pump -
-        5 * paw +
-        3 * reach -
-        6 * flare +
-        4 * weight +
-        1.2 * flap;
-      const wristTilt =
-        -21 +
-        climb * (19 + near * 5) +
-        air * 10 +
-        glide * 24 -
-        8 * step +
-        8 * lift -
-        14 * scoop +
-        11 * flare +
-        4 * weight;
-      const twist = 23 - climb * (16 - near * 62) - air * 9 - glide * 76 - 4 * lift + 7 * weight + 4 * flare;
-      const grip =
-        0.64 +
-        climb * (0.27 - 0.32 * near) -
-        lift * (0.7 - 0.28 * near) -
+        39 - air * 22 - glide * 76 + 7 * pump + 3 * reach - 6 * flare + 4 * weight + 1.2 * flap;
+      const wristTilt = -21 + air * 10 + glide * 24 - 8 * step - 14 * scoop + 11 * flare + 4 * weight;
+      const twist = 23 - air * 9 - glide * 76 + 7 * weight + 4 * flare;
+      const gripStrength =
+        0.64 -
         air * 0.37 -
         glide * 0.34 -
         0.22 * pump -
@@ -835,23 +846,16 @@ export function createPaws({ lowDetail = globalThis.matchMedia?.('(pointer: coar
         contact * 0.19 +
         0.038 * breath * motion -
         0.08 * flare;
-      const splay =
-        0.57 +
-        0.11 * climb * near +
-        0.13 * pump +
-        air * 0.41 +
-        glide * 0.21 +
-        lift * 0.52 +
-        0.28 * reach +
-        0.12 * flare;
+      const splay = 0.57 + 0.13 * pump + air * 0.41 + glide * 0.21 + 0.28 * reach + 0.12 * flare;
       const height = depth * 0.57735;
-      const cup = smoothstep(s.dig, 0, 0.235) * (1 - smoothstep(s.dig, 0.7, 1));
+      const cup = offering ? 1 : smoothstep(s.dig, 0, 0.235) * (1 - smoothstep(s.dig, 0.7, 1));
       const { x: off, lift: raise, push } = s.stashPose || { x: 0, lift: 1, push: 0 };
       const reachDepth = 15.29 + push * 4.22;
       const horizontal = off * side * reachDepth * 0.57735 * aspect;
-      const level = lerp(-14.18, -5.62, raise) + push * 2.24;
+      const level =
+        lerp(-14.18, -5.62, raise) + push * 2.24 - (offering ? smoothstep(s.dig, 0.77, 0.9) * 13 : 0);
       pose(
-        lerp(nx * height * aspect, 2.38 + 0.09 * side + horizontal, cup),
+        lerp(nx * height * aspect, (offering ? 2.16 : 2.38) + 0.09 * side + horizontal, cup),
         lerp(ny * height, level, cup),
         -lerp(depth, reachDepth, cup),
         lerp(armAngle, 33 - off * side * 41, cup),
@@ -859,12 +863,12 @@ export function createPaws({ lowDetail = globalThis.matchMedia?.('(pointer: coar
         lerp(wristAngle, 25 - push * 5, cup),
         lerp(wristTilt, -4 - push * 16, cup),
         lerp(twist, 63, cup),
-        lerp(clamp(grip, 0, 1.3), 1.01 - 0.68 * push, cup),
+        lerp(clamp(gripStrength, 0, 1.3), 1.01 - 0.68 * push, cup),
         lerp(splay, 0.45, cup)
       );
 
       hand.visible = cup > 0.04 || (ny > -1.6 && nx < 1.43);
-      sail.visible = glide > 0.07;
+      sail.visible = !gripping && glide > 0.07;
       // Project the arm axis onto the bottom clip plane, with clearance
       // for the radius of the forearm and stray fur tips.
       if (hand.visible) {
@@ -872,9 +876,6 @@ export function createPaws({ lowDetail = globalThis.matchMedia?.('(pointer: coar
         const slope = a[5] - a[6] * 0.57735;
         visibleLength = max(visibleLength, (a[13] - a[14] * 0.57735 + 2.47) / max(0.01, slope));
       }
-      uniforms.bark.value.set(left, right);
-      uniforms.pressure.value = gripWeight * (1 - 0.94 * lift) * (1 - reach) * (1 - cup);
-      shadow.visible = hand.visible && uniforms.pressure.value > 0.015 && left < 1 && right > -1;
       uniforms.spread.value = smoothstep(glide, 0.08, 0.92) * (1 + 0.035 * weight);
       uniforms.flutter.value = flutter + side;
       uniforms.exposure.value = exposure;
@@ -882,19 +883,21 @@ export function createPaws({ lowDetail = globalThis.matchMedia?.('(pointer: coar
       if (s.sunDirection) uniforms.lightDir.value.copy(s.sunDirection);
     }
     const cutoffs = geometry.userData.cutoffs;
-    geometry.setDrawRange(0, cutoffs[min(cutoffs.length - 1, Math.ceil(visibleLength))]);
+    geometry.setDrawRange(
+      0,
+      gripping ? geometry.index.count : cutoffs[min(cutoffs.length - 1, Math.ceil(visibleLength))]
+    );
   }
 
   function dispose() {
     geometry.dispose();
     wing.dispose();
     coat.dispose();
-    spots.dispose();
+    grip.dispose();
     arms.forEach((arm) => {
       arm.material.dispose();
-      arm.shadow.material.dispose();
     });
     scene.clear();
   }
-  return { scene, camera, update, dispose };
+  return { scene, camera, gripRoot: grip.root, update, dispose };
 }

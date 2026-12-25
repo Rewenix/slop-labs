@@ -14,11 +14,17 @@ const codes = new Set([
   'ShiftRight',
   'KeyF',
   'KeyE',
+  'KeyC',
   'KeyP',
   'Escape',
   'KeyM',
 ]);
 const touchDevice = () => matchMedia('(pointer:coarse)').matches;
+// Positive trunk angle is to screen left while looking into the bark.
+// Choose a direction on stick/key engagement and keep it through free look.
+export function orbitDirection(p) {
+  return p?.mode === 'climb' && Math.cos(p.yaw - p.theta) < 0 ? -1 : 1;
+}
 const $ = (id) => document.getElementById(id);
 export class Controls {
   constructor(settings, actions) {
@@ -97,9 +103,11 @@ export class Controls {
   reset() {
     this.contacts.clear();
     this.keys.clear();
+    this.orbitTree = null;
     this.jumpHeld = false;
     this.pressed = false;
     this.hide = false;
+    this.grip = false;
     this.scan = false;
     this.touchX = 0;
     this.touchY = 0;
@@ -124,6 +132,7 @@ export class Controls {
       if (e.code === 'KeyM') this.actions.mute();
       if (e.code === 'Space') this.pressed = true;
       if (e.code === 'KeyE') this.hide = true;
+      if (e.code === 'KeyC') this.grip = true;
       if (e.code === 'KeyF') this.scan = true;
     } else this.keys.delete(e.code);
   }
@@ -159,6 +168,10 @@ export class Controls {
       if (button.id === 'touchHide') {
         this.hide = true;
         role = 'hide';
+      }
+      if (button.id === 'touchGrip') {
+        this.grip = true;
+        role = 'grip';
       }
       button.classList.add('holding');
     } else if (
@@ -234,14 +247,23 @@ export class Controls {
   }
   consume() {
     const down = (code) => +this.keys.has(code);
+    const p = this.actions.player?.();
+    const x = clamp(this.touchX + down('KeyD') - down('KeyA'), -1, 1);
+    const onTree = p?.mode === 'climb' && Math.abs(x) > 0.045 ? p.tree : null;
+    if (this.orbitTree !== onTree || Math.sign(x) !== this.orbitInput) {
+      this.orbitSign = onTree ? orbitDirection(p) : 1;
+      this.orbitInput = Math.sign(x);
+      this.orbitTree = onTree;
+    }
     const input = {
-      right: clamp(this.touchX + down('KeyD') - down('KeyA'), -1, 1),
+      right: x * this.orbitSign,
       forward: clamp(this.touchY + down('KeyW') - down('KeyS'), -1, 1),
       turn: down('ArrowRight') - down('ArrowLeft'),
       tilt: down('ArrowUp') - down('ArrowDown'),
       jump: !!down('Space') || this.jumpHeld,
       pressed: this.pressed,
       hide: this.hide,
+      grip: this.grip,
       scan: this.scan,
       sprint: !!(down('ShiftLeft') || down('ShiftRight')) || (this.touchY > 0.93 && this.actions.grounded()),
       dx: this.dx,
@@ -249,6 +271,7 @@ export class Controls {
     };
     this.pressed = false;
     this.hide = false;
+    this.grip = false;
     this.scan = false;
     this.dx = 0;
     this.dy = 0;

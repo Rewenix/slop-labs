@@ -1,8 +1,9 @@
 import * as T from '../vendor/three.module.min.js';
-import { bearing, wrap, timeText, clamp, dist } from './math.js';
+import { timeText, clamp, dist } from './math.js';
 import { CAPACITY, CACHE_SIZE } from './game.js';
 import { icon } from './icons.js';
-import { gripping } from './motion.js';
+import { clinging, gripping } from './motion.js';
+import { gripAction } from './traverse.js';
 const $ = (id) => document.getElementById(id);
 const { abs, min, max, atan2, round } = Math;
 const key = (label) => '<kbd>' + label + '</kbd>';
@@ -33,13 +34,17 @@ class Marker {
   show(item, cam, p, type, priority, width, height, mobile, used) {
     const threat = type === 'fox' || type === 'hawk',
       hollow = type === 'cache';
-    const proj = this.v.set(item.x, item.y + (threat ? 0.92 : hollow ? 0.75 : 0.62), item.z).project(cam);
+    const local = this.v
+      .set(item.x, item.y + (threat ? 0.92 : hollow ? 0.75 : 0.62), item.z)
+      .applyMatrix4(cam.matrixWorldInverse);
+    const side = local.x,
+      up = local.y;
+    const proj = local.applyMatrix4(cam.projectionMatrix);
     const safeX = mobile ? 55 : 82,
       safeY = mobile ? 64 : 86;
     const dx = width * 0.5,
       dy = height * 0.5;
-    const d = dist(item, p),
-      a = wrap(bearing(p, item) - p.yaw);
+    const d = dist(item, p);
     const behind = proj.z > 1 || proj.z < -1;
     const x = dx * proj.x,
       y = -dy * proj.y;
@@ -51,11 +56,11 @@ class Marker {
       // Behind the player, point toward the shorter horizontal turn. When
       // the target is on this very trunk, keep the elevation cue instead.
       const vertical = hollow && p.tree === item.tree;
-      const vX = behind ? (vertical ? 0 : a < 0 ? -1 : 1) : x;
+      const vX = behind ? (vertical ? 0 : side < 0 ? -1 : 1) : x;
       const vY = behind
         ? vertical
           ? Math.sign(p.y - item.y + 0.4)
-          : clamp((p.y - item.y) / max(1, d), -0.28, 0.28)
+          : clamp(-up / max(1, d), -0.45, 0.45)
         : y;
       const scale = min((dx - safeX) / max(0.001, abs(vX)), (dy - safeY) / max(0.001, abs(vY)));
       px = dx + vX * scale;
@@ -160,6 +165,9 @@ export class Hud {
       case 'climb':
         this.didClimb = true;
         break;
+      case 'blocked':
+        this.say('Fork in the way · circle around it', 1.8);
+        break;
       case 'open':
         this.didGlide = true;
         break;
@@ -189,8 +197,28 @@ export class Hud {
       );
     }
     if (g.hunt.threat) return '';
+    if (g.limb?.fork)
+      return touch
+        ? g.limb.back
+          ? 'Tap Fork to return to the main branch'
+          : 'Tap Fork to follow the side branch'
+        : key('E') + (g.limb.back ? ' Return to main branch' : ' Follow side branch');
     if (g.limb) return touch ? 'Tap Perch to step onto the branch' : key('E') + ' Step onto branch';
     if (!this.settings.hints) return '';
+    if (p.mode === 'cling') {
+      if (p.returning) return 'Climbing back on top';
+      if (p.treeTime > 7) return '';
+      return touch
+        ? 'Push forward to crawl · slide sideways to circle'
+        : key('W') +
+            key('S') +
+            ' Crawl <em></em> ' +
+            key('A') +
+            key('D') +
+            ' Circle <em></em> ' +
+            jump +
+            ' Leap';
+    }
     if (p.water) return touch ? 'Head for the bank and jump out' : 'Swim to shore · ' + jump + ' Jump';
     if (near && g.carried && near.count < CACHE_SIZE) {
       const above = near.y > p.y + 0.4;
@@ -307,11 +335,42 @@ export class Hud {
     const action = $('touchHide');
     action.hidden = !canHide && !canPerch;
     if (!action.hidden) {
-      setIcon(action, canHide ? 'stash' : 'tree', canHide ? 'Hide' : 'Perch');
-      action.setAttribute('aria-label', canHide ? 'Hide acorns' : 'Step onto branch');
+      const fork = g.limb?.fork;
+      setIcon(action, canHide ? 'stash' : fork ? 'fork' : 'tree', canHide ? 'Hide' : fork ? 'Fork' : 'Perch');
+      action.setAttribute(
+        'aria-label',
+        canHide
+          ? 'Hide acorns'
+          : fork
+            ? g.limb.back
+              ? 'Return to main branch'
+              : 'Follow side branch'
+            : 'Step onto branch'
+      );
     }
-    setIcon($('touchJump'), isAir ? 'glide' : 'jump', isAir ? 'Glide' : p.mode === 'climb' ? 'Leap' : 'Jump');
-    text($('jumpLabel'), isAir ? 'Glide' : p.mode === 'climb' ? 'Leap' : 'Jump');
+    const grip = g.dig ? '' : gripAction(p, g.limb);
+    const gripButton = $('touchGrip');
+    gripButton.hidden = $('gripKey').hidden = !grip;
+    if (grip) {
+      const label =
+        grip === 'Grip'
+          ? 'Grip branch'
+          : grip === 'Top'
+            ? 'Return to top'
+            : grip === 'Walk'
+              ? 'Walk on branch'
+              : 'Stop circling';
+      text($('gripLabel'), label);
+      setIcon(
+        gripButton,
+        grip === 'Grip' ? 'grip' : grip === 'Top' ? 'up' : grip === 'Walk' ? 'walk' : 'pause',
+        grip
+      );
+      if (gripButton.getAttribute('aria-label') !== label) gripButton.setAttribute('aria-label', label);
+    }
+    const jumpLabel = isAir ? 'Glide' : clinging(p) ? 'Leap' : 'Jump';
+    setIcon($('touchJump'), isAir ? 'glide' : 'jump', jumpLabel);
+    text($('jumpLabel'), jumpLabel);
     const hint = this.hints();
     if (hint !== this.previousTip) {
       $('tip').innerHTML = hint;
@@ -321,12 +380,20 @@ export class Hud {
     }
     $('dig').toggleAttribute('hidden', !g.dig);
     if (g.dig) $('dig').firstElementChild.style.strokeDasharray = g.dig * 100 + ' 100';
-    $('readout').hidden = !(isAir || p.mode === 'climb');
+    $('readout').hidden = !(isAir || clinging(p));
     if (!$('readout').hidden) {
       text($('readout').querySelector('b'), round(max(0, p.y - p.ground)) + ' m');
       text(
         $('readout').querySelector('span'),
-        p.mode === 'glide' ? 'Gliding' : p.mode === 'climb' ? 'Climbing' : 'Airborne'
+        p.mode === 'glide'
+          ? 'Gliding'
+          : p.mode === 'climb'
+            ? 'Climbing'
+            : p.mode === 'cling'
+              ? p.frame.normal.y < -0.42
+                ? 'Hanging'
+                : 'Gripping'
+              : 'Airborne'
       );
     }
     this.markers(cam);
