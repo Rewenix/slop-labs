@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#111e17" />
+    <meta
+      name="description"
+      content="Climb, leap and glide through three forests as a flying squirrel. Find acorns, stash them in tree hollows, and escape hungry foxes and hawks."
+    />
+    <meta property="og:title" content="Wildglide — A flying squirrel adventure" />
+    <meta property="og:image" content="./cover.webp" />
+    <title>Wildglide · Slop Labs</title>
+    <link rel="icon" href="./art/acorn.svg" />
+    <link rel="preload" href="./cover.webp" as="image" fetchpriority="high" />
+    <link
+      rel="preload"
+      href="./fonts/dm-sans-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="./game.css" />
+  </head>
+  <body data-mode="home">
+    <canvas id="world" aria-label="First-person forest view"></canvas>
+    <main id="menu">
+      <img class="hero" src="./cover.webp" alt="" fetchpriority="high" />
+      <div class="vignette"></div>
+      <div id="dust" aria-hidden="true"></div>
+      <header class="topbar">
+        <a class="glass back" href="../"><i data-icon="left"></i>Slop Labs</a>
+        <nav aria-label="Game options">
+          <button class="glass round sound" aria-label="Mute sound" title="Mute sound">
+            <i data-icon="sound"></i>
+          </button>
+          <button class="glass round" data-action="settings" aria-label="Settings" title="Settings">
+            <i data-icon="settings"></i>
+          </button>
+          <button class="glass round full" aria-label="Full screen" title="Full screen">
+            <i data-icon="expand"></i>
+          </button>
+        </nav>
+      </header>
+      <section class="intro">
+        <h1><img src="./art/title.svg" alt="Wildglide" draggable="false" /></h1>
+        <p class="tagline">A flying squirrel adventure</p>
+        <div class="actions">
+          <button class="primary" id="play" data-action="play">
+            <i data-icon="play"></i><span>Play</span>
+          </button>
+          <button class="glass" data-action="guide"><i data-icon="book"></i>How to play</button>
+        </div>
+      </section>
+      <section id="choose" aria-labelledby="habitat-label">
+        <h2 id="habitat-label"><i data-icon="map"></i>Choose forest</h2>
+        <div id="forests" role="group" aria-labelledby="habitat-label">
+          <button class="forest selected" aria-pressed="true" data-map="0">
+            <img alt="" src="./art/oak-hollow.webp" /><span>Oak Hollow</span><i data-icon="check"></i>
+          </button>
+          <button class="forest" aria-pressed="false" data-map="1">
+            <img alt="" src="./art/pine-lake.webp" /><span>Pine Lake</span><i data-icon="check"></i>
+          </button>
+          <button class="forest" aria-pressed="false" data-map="2">
+            <img alt="" src="./art/maple-run.webp" /><span>Maple Run</span><i data-icon="check"></i>
+          </button>
+        </div>
+      </section>
+      <div id="best" hidden><i data-icon="award"></i><span></span></div>
+    </main>
+    <div id="loading" hidden>
+      <img src="./art/title.svg" alt="Wildglide" />
+      <div class="bar"><span></span></div>
+      <strong id="loadingText">Growing the forest</strong>
+      <p id="loadingTip"></p>
+    </div>
+    <section id="hud" hidden aria-label="In game">
+      <div id="corners">
+        <div class="status">
+          <div class="goal glass">
+            <i data-icon="acorn" class="nut"></i>
+            <div class="goal-copy">
+              <div class="goal-line">
+                <strong id="hiddenCount">0</strong><span id="targetCount">/ 6</span> <span>hidden</span>
+              </div>
+              <div id="pouch">
+                <span>Pouch</span><i data-icon="acorn"></i><i data-icon="acorn"></i><i data-icon="acorn"></i>
+              </div>
+            </div>
+          </div>
+          <div id="health" aria-label="Three lives">
+            <i data-icon="heart"></i><i data-icon="heart"></i><i data-icon="heart"></i>
+          </div>
+          <span id="practiceFlag" class="glass" hidden>Practice</span>
+        </div>
+        <div class="right-tools">
+          <span id="timer" class="glass"><i data-icon="clock"></i><b>0:00</b></span>
+          <button class="glass round" data-action="pause" aria-label="Pause" title="Pause (Esc)">
+            <i data-icon="pause"></i>
+          </button>
+        </div>
+      </div>
+      <div id="danger" hidden><i data-icon="hawk"></i><strong></strong><span></span></div>
+      <div id="markers"></div>
+      <div id="aim"></div>
+      <svg id="dig" viewBox="0 0 48 48" hidden>
+        <circle r="20" cx="24" cy="24" fill="none" stroke="#ffca66" stroke-width="3" pathLength="100" />
+      </svg>
+      <div id="feedback" aria-live="polite"></div>
+      <div id="readout"><i data-icon="height"></i><b></b><span></span></div>
+      <div id="tip" class="glass"></div>
+      <div id="keys">
+        <span><kbd>Space</kbd> <b id="jumpLabel">Jump</b></span>
+        <span><kbd>F</kbd> Scout</span>
+        <span><kbd>Esc</kbd> Pause</span>
+      </div>
+      <div id="dragHint" hidden>Drag to look</div>
+      <div id="touch">
+        <div id="stick" class="glass"><span></span><i data-icon="joystick"></i></div>
+        <button id="touchJump" class="touch-action" aria-label="Jump, hold to glide">
+          <i data-icon="jump"></i><span>Jump</span>
+        </button>
+        <button id="touchScout" class="touch-action" aria-label="Scout nearby acorns and hollows">
+          <i data-icon="scan"></i>
+        </button>
+        <button id="touchHide" class="touch-action" aria-label="Hide acorns" hidden>
+          <i data-icon="stash"></i><span>Hide</span>
+        </button>
+      </div>
+    </section>
+    <dialog id="panel" aria-labelledby="panelTitle">
+      <div class="panel-top">
+        <h2 id="panelTitle"></h2>
+        <button class="round glass" data-action="close" aria-label="Close"><i data-icon="x"></i></button>
+      </div>
+      <div class="sheet" id="guide" hidden>
+        <p>Fill tree hollows with acorns before you lose all three hearts.</p>
+        <div class="lessons">
+          <article>
+            <i data-icon="tree"></i>
+            <div>
+              <h3>Climb</h3>
+              <p id="guideMove"></p>
+            </div>
+          </article>
+          <article>
+            <i data-icon="glide"></i>
+            <div>
+              <h3>Glide</h3>
+              <p id="guideJump"></p>
+            </div>
+          </article>
+          <article>
+            <i data-icon="acorn"></i>
+            <div>
+              <h3>Gather &amp; hide</h3>
+              <p id="guideHide"></p>
+            </div>
+          </article>
+          <article>
+            <i data-icon="fox"></i>
+            <div>
+              <h3>Escape</h3>
+              <p>
+                Climb to shake off a fox. When a hawk calls, catch a trunk, land or turn sharply to dodge.
+              </p>
+            </div>
+          </article>
+        </div>
+        <button class="primary wide" data-action="close">Got it</button>
+      </div>
+      <div class="sheet" id="settings" hidden>
+        <div class="setting-row">
+          <label for="quality">Graphics</label>
+          <select id="quality">
+            <option value="auto">Auto</option>
+            <option value="high">High</option>
+            <option value="low">Performance</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label for="sensitivity">Look sensitivity</label
+          ><input id="sensitivity" type="range" min="0.35" max="2.4" step="0.05" value="1" />
+        </div>
+        <div class="setting-row">
+          <label for="volume">Sound volume</label
+          ><input id="volume" type="range" min="0" max="1" step=".05" value=".75" />
+        </div>
+        <label class="setting-row" for="reduced"
+          ><span>Reduce camera motion</span><input id="reduced" type="checkbox" role="switch"
+        /></label>
+        <label class="setting-row" for="hints"
+          ><span>Show tips</span><input id="hints" type="checkbox" role="switch"
+        /></label>
+        <label class="setting-row" for="practice" id="practiceRow"
+          ><span>Practice mode<small>Predators won’t attack. Times aren’t ranked.</small></span
+          ><input id="practice" type="checkbox" role="switch"
+        /></label>
+        <button class="primary wide" data-action="close">Done</button>
+      </div>
+      <div class="sheet" id="paused" hidden>
+        <p id="progress"></p>
+        <button class="primary wide" data-action="resume"><i data-icon="play"></i>Resume</button>
+        <div class="row">
+          <button class="glass" data-action="guide"><i data-icon="book"></i>How to play</button
+          ><button class="glass" data-action="settings"><i data-icon="settings"></i>Settings</button>
+        </div>
+        <div class="row">
+          <button class="glass" data-action="restart"><i data-icon="restart"></i>Restart</button
+          ><button class="glass" data-action="home"><i data-icon="map"></i>Forests</button>
+        </div>
+        <div class="row minor">
+          <button class="sound"><i data-icon="sound"></i></button
+          ><button class="full"><i data-icon="expand"></i></button>
+        </div>
+      </div>
+      <div class="sheet" id="results" hidden>
+        <p id="resultCopy"></p>
+        <div id="stats">
+          <div><i data-icon="acorn"></i><b id="stashed"></b>Hidden</div>
+          <div><i data-icon="clock"></i><b id="elapsed"></b>Time</div>
+          <div><i data-icon="glide"></i><b id="longest"></b>Best glide</div>
+        </div>
+        <button class="primary wide" id="next" data-action="next"></button>
+        <div class="row">
+          <button class="glass" data-action="restart"><i data-icon="restart"></i>Replay</button
+          ><button class="glass" data-action="home"><i data-icon="map"></i>Forests</button>
+        </div>
+        <button id="extra" data-action="extend"><i data-icon="tree"></i><span id="extraLabel"></span></button>
+      </div>
+      <div class="sheet" id="error" hidden>
+        <p id="errorText"></p>
+        <button class="primary wide" data-action="home">Back to menu</button>
+      </div>
+    </dialog>
+    <aside id="rotate">
+      <img alt="Wildglide" src="./art/title.svg" />
+      <i data-icon="rotate"></i><strong>Turn your screen sideways</strong>
+      <span>Wildglide plays in landscape.</span>
+      <a class="glass back" href="../"><i data-icon="left"></i>Slop Labs</a>
+    </aside>
+    <noscript>Wildglide needs JavaScript and WebGL 2.</noscript>
+    <script type="module" src="./js/main.js"></script>
+  </body>
+</html>

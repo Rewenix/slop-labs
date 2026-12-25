@@ -1,0 +1,15 @@
+Wildglide | Landmark materials
+
+These surface scans and their OpenGL normal maps are by the following
+Poly Haven contributors, released under CC0 1.0.
+https://polyhaven.com/license
+
+timber    Rob Tuytel    https://polyhaven.com/a/rough_wood
+slate     Rob Tuytel    https://polyhaven.com/a/roof_slates_02
+clay      Amal Kumar    https://polyhaven.com/a/clay_roof_tiles_03
+stone     Amal Kumar    https://polyhaven.com/a/rustic_stone_wall_02
+grit      Rob Tuytel    https://polyhaven.com/a/rock_05
+cobble    Sơn Nguyễn    https://polyhaven.com/a/mossy_cobblestone
+
+The images are resized WebP versions of the original 1K textures.
+The structures and their other materials are generated in js/landmarks.js.

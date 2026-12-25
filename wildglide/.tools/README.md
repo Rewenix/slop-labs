@@ -1,0 +1,54 @@
+# Wildglide development
+
+The game runs directly from `wildglide/` over HTTP. Its ES modules, sounds,
+fonts, textures and Three.js r180 are stored locally. The Slop Labs build
+copies the game as-is and omits this hidden folder.
+
+## Checks
+
+From `wildglide/` on Node 22.12 or later, run
+
+```sh
+node --test .tools/*.test.mjs .tools/predator-check.mjs
+```
+
+The tests cover movement, grip and branch transfers, predator behavior,
+collision geometry, animated animal models and complete routes through
+all three forests. Route tests reproduce normal keyboard and analog stick
+inputs. They run the game logic without a WebGL context.
+
+For manual rendering checks, start a development server in `wildglide/`.
+
+```sh
+python3 -m http.server 3140 --bind 127.0.0.1
+```
+
+Use the main page for gameplay. Open
+`http://127.0.0.1:3140/.tools/view.html?map=1&q=high&stats` to render
+a single view and log draw calls and triangle counts. Map numbers 0, 1
+and 2 select Oak Hollow, Pine Lake and Maple Run. The optional `bare`
+flag hides acorns for landscape shots. In the console,
+`show(x, y, z, yaw, pitch)` sets the camera in meters and radians.
+
+With the optional `playwright` package and Chromium installed, run
+`node .tools/browser.cjs` while the server is running. An optional first
+argument specifies the game URL. Set `CHROMIUM_PATH` to use an existing
+Chromium binary. The script starts fresh desktop and landscape touch
+sessions, collects two acorns, glides to the first tree, stashes them,
+climbs up to a branch and collects the next pair. It also checks pause,
+resume and returning to the main menu.
+
+## Art sources
+
+The optional atlas generators overwrite their outputs in `art/`. The
+finished WebP files are already included in the repository.
+
+- `python3 .tools/predator-atlas.py` creates the fox and hawk materials
+  using Pillow, NumPy and SciPy.
+- `node .tools/botany.cjs <directory>` uses `@napi-rs/canvas` and `sharp`.
+  The input directory holds the diffuse and alpha JPEGs for
+  `island_tree_01_leaves`, `nettle_plant`, `fir_tree_01_twig` and `fern_02`
+  with suffixes `_diff_1k.jpg` and `_alpha_1k.jpg`.
+
+See `../credits.txt` and `../art/landmark-credits.txt` for asset sources
+and licenses.

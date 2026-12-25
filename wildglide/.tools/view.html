@@ -1,0 +1,59 @@
+<link rel="icon" href="data:," />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  * {
+    margin: 0;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+</style>
+<canvas id="canvas"></canvas>
+<script type="module">
+  import { ForestView } from '../js/view.js';
+  let args = new URLSearchParams(location.search);
+  const f = (window.view = new ForestView(document.querySelector('canvas'), {
+    quality: args.get('q') || 'high',
+  }));
+  f.resize();
+  const t0 = performance.now();
+  await f.load(Number(args.get('map')), (p) => console.log(p, Math.round(performance.now() - t0)));
+  const g = (window.run = f.newRun(false));
+  if (args.has('bare')) f.scene.getObjectByName('Acorns').visible = false;
+  window.show = (x, y, z, yaw, pitch, mode = 'branch', hands = false) => {
+    const cam = f.cam;
+    if (x != null) {
+      cam.position.set(x, y, z);
+      cam.rotation.set(pitch, -yaw, 0, 'YXZ');
+    }
+    if (mode) g.p.mode = mode;
+    const before = performance.now();
+    f.draw(0.5, x != null, hands);
+    const info = f.renderer.info;
+    console.log('draw', Math.round(performance.now() - before), info.render.calls, info.render.triangles);
+    if (args.has('stats')) {
+      let stats = {};
+      for (const scene of [f.scene, f.paws.scene]) {
+        scene.traverseVisible((o) => {
+          if (!o.isMesh) return;
+          const m = o.material;
+          let name = o.name || o.parent?.name || m.type;
+          if (f.m.tree.includes(m)) name = 'trunks';
+          if (m === f.m.leaves) name = 'leaves';
+          if (m === f.m.rock) name = 'stone';
+          if (m === f.m.plants) name = 'grass';
+          if (m === f.m.floor) name = 'soil';
+          const g = o.geometry;
+          const n =
+            (Math.min(g.drawRange.count, g.index?.count || g.attributes.position.count) / 3) * (o.count || 1);
+          stats[name] = (stats[name] || 0) + n;
+        });
+      }
+      console.log(JSON.stringify(stats));
+    }
+  };
+  window.show(null, null, null, 0, 0, 'branch', true);
+  window.ready = true;
+</script>

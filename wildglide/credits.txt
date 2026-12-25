@@ -1,0 +1,42 @@
+Wildglide
+
+The forests, landmarks, animated animals and first-person paws are built in
+JavaScript and Three.js. The title image is original generated artwork.
+The three forest thumbnails are views from the game. The soundscape combines
+generated woodland and animal recordings with Web Audio synthesis.
+
+Three.js r180 is distributed under the MIT license. See vendor/three-LICENSE.txt.
+The interface uses DM Sans and the wordmark is based on Kaushan Script.
+See fonts/dm-sans-LICENSE.txt and fonts/kaushan-LICENSE.txt for the SIL Open
+Font Licenses and author notices.
+
+Surface scans and sky photography from Poly Haven, released under CC0 1.0
+https://polyhaven.com/license
+
+Rob Tuytel
+https://polyhaven.com/a/bark_brown_02
+https://polyhaven.com/a/tree_bark_03
+https://polyhaven.com/a/mossy_rock
+https://polyhaven.com/a/forest_leaves_02
+https://polyhaven.com/a/grass_path_2
+
+Dimitrios Savva
+https://polyhaven.com/a/pine_bark
+
+Charlotte Baglioni
+https://polyhaven.com/a/jolcham_oak_bark_01
+
+Dimitrios Savva and Dario Barresi
+https://polyhaven.com/a/leaves_forest_ground
+
+Greg Zaal and Jarod Guest
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+
+The plant atlases include procedural foliage and leaf images from these
+Poly Haven assets by Rob Tuytel and Rico Cilliers, also under CC0 1.0.
+https://polyhaven.com/a/island_tree_01
+https://polyhaven.com/a/nettle_plant
+https://polyhaven.com/a/fir_tree_01
+https://polyhaven.com/a/fern_02
+
+For the architectural materials, see art/landmark-credits.txt.

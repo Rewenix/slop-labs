@@ -1,0 +1,115 @@
+// Optional end-to-end check of the actual game. Drives only the controls,
+// never the simulation, and works against the gallery build or a static server.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+
+const address = process.argv[2] || 'http://127.0.0.1:3140/';
+
+async function controls(page, mobile) {
+  if (!mobile) {
+    return {
+      forward: () => page.keyboard.down('w'),
+      jump: () => page.keyboard.down('Space'),
+      stop: async () => {
+        await page.keyboard.up('w');
+        await page.keyboard.up('Space');
+      },
+      action: () => page.keyboard.press('e'),
+      pause: () => page.keyboard.press('p'),
+    };
+  }
+  // Keep the stick held with one contact while holding Jump with another.
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const center = async (id, selector, offset = 0) => {
+    const b = await page.locator(selector).boundingBox();
+    return { id, x: b.x + b.width / 2, y: b.y + b.height * (0.5 + offset) };
+  };
+  const origin = await center(1, '#stick');
+  const up = await center(1, '#stick', -0.45);
+  const jump = await center(2, '#touchJump');
+  return {
+    forward: async () => {
+      await send('touchStart', [origin]);
+      await send('touchMove', [up]);
+    },
+    jump: () => send('touchStart', [up, jump]),
+    stop: () => send('touchEnd', []),
+    action: () => page.locator('#touchHide').tap(),
+    pause: () => page.locator('[data-action="pause"]').tap(),
+  };
+}
+
+async function play(browser, mobile) {
+  const page = await browser.newPage({
+    viewport: mobile ? { width: 844, height: 390 } : { width: 1120, height: 630 },
+    isMobile: mobile,
+    hasTouch: mobile,
+  });
+  page.setDefaultTimeout(90000);
+  const issues = [];
+  page.on('pageerror', (e) => issues.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') issues.push(m.text());
+  });
+  page.on('response', (r) => {
+    if (r.status() >= 400) issues.push(r.url());
+  });
+  const select = (selector) => (mobile ? page.locator(selector).tap() : page.locator(selector).click());
+  const mode = (value) => page.waitForFunction((state) => document.body.dataset.mode === state, value);
+  const pair = () => page.waitForFunction(() => document.querySelectorAll('#pouch .filled').length === 2);
+  try {
+    await page.goto(address);
+    await page.waitForSelector('#menu #play svg');
+    await select('[data-map="0"]');
+    await select('#play');
+    await mode('play');
+    const drive = await controls(page, mobile);
+    await drive.forward();
+    await pair();
+    await drive.jump();
+    await page.waitForFunction(() => document.querySelector('#jumpLabel').textContent === 'Glide');
+    await page.waitForFunction(() => document.querySelector('#jumpLabel').textContent === 'Leap');
+    await drive.stop();
+    await drive.action();
+    await page.waitForFunction(() => document.querySelector('#hiddenCount').textContent === '2');
+    await drive.forward();
+    await page.waitForFunction(() => {
+      const action = document.querySelector('#touchHide');
+      return !action.hidden && action.textContent.includes('Perch');
+    });
+    await drive.stop();
+    await drive.action();
+    await page.waitForFunction(() => document.querySelector('#jumpLabel').textContent === 'Jump');
+    await drive.forward();
+    await pair();
+    await drive.stop();
+    await drive.pause();
+    await mode('paused');
+    await select('#paused [data-action="resume"]');
+    await mode('play');
+    await drive.pause();
+    await select('#paused [data-action="home"]');
+    await mode('home');
+    assert.deepEqual(issues, []);
+    console.log('Passed the opening route on', mobile ? 'landscape touch' : 'desktop');
+  } catch (error) {
+    if (issues.length) console.error(issues);
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try {
+    await play(browser, false);
+    await play(browser, true);
+  } finally {
+    await browser.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});
