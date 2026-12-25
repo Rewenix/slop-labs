@@ -1,8 +1,8 @@
 import { clamp, sat, lerp, damp, smooth, wrap } from './math.js';
 import { Traverse } from './traverse.js';
 import { nearestFork } from './forks.js';
-import { stepHeight } from './wood.js';
-import { trunkAt, branchAt, onBranch } from './forests.js';
+import { branchFrame, nearestArc, stepHeight, tipLimit } from './wood.js';
+import { trunkAt, branchAt } from './forests.js';
 
 const { hypot, cos, sin, abs, min, max, sqrt, atan2 } = Math;
 const BODY = 0.155,
@@ -89,7 +89,7 @@ export class Movement {
   }
   look(dx, dy) {
     const p = this.p;
-    if (p.mode === 'cling') this.bark.look(dx, dy);
+    if (p.mode === 'cling' || p.mount?.cling) this.bark.look(dx, dy);
     else {
       p.yaw += dx;
       p.pitch = clamp(p.pitch + dy, -1.47, 1.51);
@@ -123,7 +123,7 @@ export class Movement {
     if (turn || input.tilt) this.look(turn * 2.52 * dt, (input.tilt || 0) * 1.76 * dt);
     p.turn = damp(p.turn, clamp((0.24 * p.dragTurn) / dt, -1, 1), 10, dt);
     p.dragTurn = 0;
-    if (input.grip && !p.buffer && !p.stagger) this.bark.toggle(input.reach);
+    if (input.grip && !p.buffer && !p.stagger) this.bark.toggle(input.reach, input.atCache);
     if (p.buffer > 0 && (p.coyote > 0 || clinging(p)) && !p.stagger) this.jump(horizontal, forward);
     if (p.mount) this.bark.stepOntoBranch(dt);
     else if (p.mode === 'cling') this.bark.crawl(dt, horizontal, forward);
@@ -174,7 +174,7 @@ export class Movement {
       if (!clinging(p)) this.contactTree(forward, horizontal);
       if (!clinging(p)) this.landing(oldY);
     }
-    if (p.mode !== 'cling') p.roll = 0;
+    if (p.mode !== 'cling' && !p.mount?.cling) p.roll = 0;
     p.wallTimer -= dt;
     p.ground = world.height(p.x, p.z);
     const travel = hypot(p.x - oldX, p.z - oldZ);
@@ -258,29 +258,38 @@ export class Movement {
     if (p.mode === 'cling') return nearestFork(p, previous);
     if (!t || p.mount) return null;
     const tr = trunkAt(t, p.h);
+    const chest = { x: p.x, y: p.y + 0.31, z: p.z };
     let best = null,
       score = Infinity;
     for (const limb of t.wood || t.branches) {
       if (limb.parent) continue;
-      if (abs(limb.h - p.h) > 4) continue;
-      // Retain a visible prompt while a thumb leaves the stick and the
-      // last climbing impulse settles. New grabs need a closer approach.
+      if (abs(limb.h - p.h) > (limb.leader ? 8 : 4.5)) continue;
+      // Measure from the chest to the near face of the wood. The top of
+      // a thick limb can be well above our eyes when we're right under it.
       const offered = previous?.limb === limb;
+      // The centreline starts inside the trunk. Only offer the exposed
+      // bark, with room for a shoulder where a steep leader runs alongside.
+      const exposed = limb.leader ? tr.r + 0.52 : max(0, tr.r - limb.points[0].r);
+      const along = min(tipLimit(limb), max(exposed, nearestArc(limb, chest)));
+      const f = branchFrame(limb, along);
+      const gap = f.center.distanceTo(chest) - f.radius;
+      if (gap > (offered ? 2.34 : 1.49)) continue;
       const u = clamp((tr.r + 0.88) / limb.l, 0.25, limb.crown ? 0.82 : 0.49);
-      const end = onBranch(limb, u);
-      if (abs(end.y - p.y) > (offered ? 2.36 : 1.55)) continue;
-      const delta = wrap(atan2(end.x - tr.x, tr.z - end.z) - p.theta);
-      if (abs(delta) > (offered ? 1.69 : 1.5)) continue;
-      const s =
-        abs(delta) * 0.92 + abs(end.y - p.y) + (limb.crown || limb.leader ? 0.95 : 0) - (offered ? 0.11 : 0);
+      const end = branchAt(limb, u);
+      const delta = abs(wrap(atan2(end.x - tr.x, tr.z - end.z) - p.theta));
+      if (delta > (offered ? 1.76 : 1.52) && (along < tr.r || gap > 0.66)) continue;
+      // Looking along a fork selects it at crowded junctions. Keep the
+      // selection stable as a thumb leaves the stick and the climb eases out.
+      const aim = max(0, cos(atan2(f.forward.x, -f.forward.z) - p.yaw));
+      const s = gap + min(1.3, delta) * 0.22 - 0.61 * aim ** 4 - (offered ? 0.19 : 0);
       if (s >= score) continue;
-      best = { end, limb, u };
+      best = { end, limb, u, trunk: true, fork: true };
       score = s;
     }
     return best;
   }
-  perch(reach) {
-    const moved = reach.fork ? this.bark.takeFork(reach.limb) : this.bark.mount(reach, false);
+  fork(reach) {
+    const moved = reach.trunk ? this.bark.mount(reach, true) : this.bark.takeFork(reach.limb);
     if (!moved) this.emit('blocked');
     return moved;
   }

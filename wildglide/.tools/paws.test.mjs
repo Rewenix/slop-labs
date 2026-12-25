@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3, PerspectiveCamera } from '../vendor/three.module.min.js';
+import { Vector3, PerspectiveCamera, Line3 } from '../vendor/three.module.min.js';
 import { createPaws } from '../js/paws.js';
 import { gripSurface } from '../js/wood.js';
 import { trunkAt } from '../js/forests.js';
@@ -82,6 +82,95 @@ test('looking around leaves both planted grips fixed to the wood, including upsi
       assert.deepEqual(hands.map(anchor), planted);
     }
   }
+});
+
+test('looking down or behind never exposes a torso or the ends of the arms', (t) => {
+  const { step, hands, gripRoot } = setup(t, true);
+  assert.deepEqual(gripRoot.children, hands);
+  const eye = new Vector3();
+  const segment = new Line3();
+  for (const state of [
+    gripState('climb', tree),
+    gripState('cling', limb(0.38)),
+    gripState('cling', limb(0.13), 12, Math.PI),
+  ]) {
+    const g = state.grip;
+    const trunk = state.mode === 'climb';
+    const camera = new PerspectiveCamera(trunk ? 75 : 82, trunk ? 4 / 3 : 22 / 9, 0.028, 275);
+    camera.position.copy(g.point).addScaledVector(g.normal, trunk ? 0.46 : 0.365);
+    if (trunk) camera.position.addScaledVector(g.forward, 0.52);
+    camera.up.copy(trunk ? g.forward : g.normal);
+    camera.lookAt(camera.position.clone().addScaledVector(trunk ? g.normal : g.forward, trunk ? -1 : 1));
+    const facing = camera.quaternion.clone();
+    const f = camera.projectionMatrix.elements[5];
+    for (let i = 0; i < 32; i++) {
+      for (const pitch of [-1.47, -1.2, -0.9, -0.45, 0, 0.6, 1.49]) {
+        camera.quaternion.copy(facing);
+        camera.rotateY((i * Math.PI) / 16).rotateX(pitch);
+        camera.updateMatrixWorld();
+        step({ ...state, camera, pitch });
+        for (const hand of hands) {
+          // Neither segment can pass through the near plane at the eye.
+          segment.start.copy(hand.position);
+          const u = hand.material.uniforms;
+          for (const y of [-6, -13]) {
+            const bone = y === -6 ? u.upperArm : u.shoulder;
+            segment.end.set(0, y, 0).applyMatrix4(bone.value).applyMatrix4(hand.matrix);
+            segment.closestPointToPoint(camera.position, true, eye);
+            assert.ok(eye.distanceTo(camera.position) > camera.near + 0.06);
+            segment.start.copy(segment.end);
+          }
+          // Both ends of the last section must clear the bottom of the
+          // actual view, including the radius of the fur around the joint.
+          for (const y of [-13, -20]) {
+            eye
+              .set(0, y, 0)
+              .applyMatrix4(u.shoulder.value)
+              .applyMatrix4(hand.matrix)
+              .applyMatrix4(camera.matrixWorldInverse);
+            assert.ok((eye.z - f * eye.y) / Math.hypot(f, 1) > 0.075);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('a fork transfers one paw at a time and plants each on its own support', (t) => {
+  const { step, hands } = setup(t, true);
+  const from = gripState('climb', tree);
+  const branch = limb(0.075);
+  for (const point of branch.points) {
+    point.x += from.grip.point.x;
+    point.y += from.grip.point.y + 0.3;
+    point.z += from.grip.point.z;
+  }
+  const to = gripState('cling', branch, 0.3);
+  step(from);
+  const start = hands.map(anchor);
+  step(to);
+  const end = hands.map(anchor);
+  const mount = { cling: true, limb: branch, startH: 12, along: 0.3, startTheta: 0, angle: 0, lead: 1 };
+  function cross(fraction, left, right) {
+    mount.fraction = fraction;
+    step({ mode: 'climb', grip: gripSurface({ mode: 'climb', tree, h: 12, theta: 0, mount }) });
+    assert.deepEqual(
+      hands.map((h) => (h.userData.planted ? anchor(h) : null)),
+      [left, right]
+    );
+  }
+  cross(0, ...start);
+  // The right wrist changes surface halfway through its reach. A change
+  // in support radius must not make it jump or flip at that instant.
+  cross(0.2674, start[0], null);
+  const wrist = hands[1].position.clone();
+  const facing = hands[1].quaternion.clone();
+  cross(0.2676, start[0], null);
+  assert.ok(wrist.distanceTo(hands[1].position) < 0.002);
+  assert.ok(facing.angleTo(hands[1].quaternion) < 0.01);
+  cross(0.5, start[0], end[1]);
+  cross(0.74, null, end[1]);
+  cross(1, ...end);
 });
 
 test('each keratin tip bites the surface, even on a twig or near a branch end', (t) => {

@@ -18,7 +18,7 @@ function withCollision(site) {
   return { ...site, colliders: boxes.get(site.kind) };
 }
 
-function play(id, hz, stick) {
+function start(id, hz, stick) {
   const forest = makeForest(id);
   const world = { ...forest, landmarks: forest.landmarks.map(withCollision) };
   const events = [];
@@ -64,6 +64,11 @@ function play(id, hz, stick) {
         run.stored
     );
   }
+  return { world, run, p, frame, until, events };
+}
+
+function play(id, hz, stick) {
+  const { world, run, p, frame, until, events } = start(id, hz, stick);
   function approach(target) {
     const yaw = bearing(p, target);
     frame({ forward: Math.abs(wrap(yaw - p.yaw)) < 0.53 ? 1 : 0, sprint: true }, yaw, -0.158);
@@ -157,11 +162,18 @@ function play(id, hz, stick) {
         frame({ forward, right }, bearing(p, pair[0]), -0.07);
       }
     );
-    frame({ grip: true });
+    // Take the same Fork action used between branches (E on keyboard).
+    // No intermediate walking step, jump or second grip press is needed.
+    assert.equal(run.limb.trunk, true);
+    assert.equal(run.limb.fork, true);
+    frame({ hide: true });
     until(
       'grip first fork',
       () => p.mode === 'cling' && p.branch === limb,
-      () => frame({})
+      () => {
+        assert.notEqual(p.mode, 'branch', 'stood up while changing surfaces');
+        frame({});
+      }
     );
     assert.ok(Math.abs(wrap(p.orbit)) > 0.2, 'gripped the side of the branch');
     until(
@@ -267,6 +279,64 @@ function play(id, hz, stick) {
 }
 
 for (const map of forests) {
+  test(map.name + ' can reach the opening pair upside down directly from the trunk', () => {
+    const hz = 60;
+    const { world, run, p, frame, until } = start(map.id, hz, false);
+    const limb = world.opening;
+    const settle = () => {
+      for (let i = 0; i < hz * 0.3; i++) frame({});
+    };
+    const circle = (target) => {
+      const delta = () => wrap(target - p.theta);
+      until(
+        'circle the trunk',
+        () => Math.abs(delta()) < 0.17,
+        () => frame({ right: Math.sign(delta()) })
+      );
+      settle();
+    };
+
+    // Crawl backward from spawn, around the shoulder of the limb and down.
+    // Approaching from below used to leave this fork out of reach.
+    frame({ grip: true });
+    until(
+      'crawl back to the trunk',
+      () => p.tree === limb.tree && p.mode === 'climb',
+      () => frame({ forward: -1 })
+    );
+    circle(1.35);
+    until(
+      'descend past branch',
+      () => p.h < limb.h - 1.05,
+      () => frame({ forward: -1 })
+    );
+    settle();
+    circle(0.2);
+    assert.ok(p.h < limb.h - 1);
+    assert.ok(run.limb?.limb === limb, 'wrong fork selected under spawn');
+    assert.equal(run.carried, 0);
+    frame({ hide: true });
+    until(
+      'transfer onto the underside',
+      () => p.mode === 'cling' && p.branch === limb,
+      () => {
+        assert.notEqual(p.mode, 'branch', 'climbed on top before gripping');
+        frame({});
+      }
+    );
+    assert.ok(p.frame.normal.y < -0.9, 'started upside down');
+    until(
+      'collect both acorns while hanging',
+      () => run.carried === 2,
+      () => {
+        assert.ok(p.mode === 'cling' && p.frame.normal.y < -0.65);
+        frame({ forward: 1 });
+      }
+    );
+    assert.equal(run.jumps, 0);
+    assert.equal(run.hearts, 3);
+  });
+
   for (const [hz, stick] of [
     [60, false],
     [30, true],

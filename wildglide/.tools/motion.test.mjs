@@ -83,7 +83,7 @@ for (const map of forests) {
     assert.equal(g.limb?.limb, branch);
     for (let i = 0; i < 115; i++) {
       const prev = { x: p.x, z: p.z };
-      tick({ hide: i === 0 });
+      tick({ grip: i === 0 });
       assert.ok(flat(prev, p) < 0.15);
     }
     assert.equal(p.mode, 'branch');
@@ -118,7 +118,8 @@ test('a late stick release leaves the offered branch within reach', () => {
   assert.equal(g.limb?.limb, limb);
   frame({ hide: true });
   for (let i = 0; i < 11; i++) frame();
-  assert.equal(p.mode, 'branch');
+  assert.equal(p.mode, 'cling');
+  assert.equal(p.branch, limb);
   assert.equal(p.support, limb);
 });
 

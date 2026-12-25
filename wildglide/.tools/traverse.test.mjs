@@ -203,6 +203,154 @@ test('switching stance finds space at a fork and keeps the head below an overhan
   assert.ok(before.distanceTo(cameraPoint(m.p)) < 0.01);
 });
 
+function atFork(world, tree, limb, offset = -1.6, turn = 0.12) {
+  const scene = setup(world);
+  const { g, p, hold } = scene;
+  const h = limb.h + offset;
+  const theta = limb.a + turn;
+  const q = g.move.bark.trunkPose(tree, h, theta);
+  Object.assign(p, q, {
+    tree,
+    h,
+    theta,
+    mode: 'climb',
+    support: null,
+    yaw: limb.a,
+    pitch: 0.16,
+    smoothY: q.y + 0.52,
+    treeTime: 1,
+  });
+  g.start = true;
+  hold(70);
+  assert.ok(g.limb?.trunk && g.limb.limb === limb);
+  return scene;
+}
+
+test('forking off the trunk moves one paw at a time and rolls continuously into an inverted grip', () => {
+  for (const w of worlds) {
+    const { p, g, tick, cam, up } = atFork(w, w.trees[0], w.opening);
+    tick({ hide: true });
+    assert.ok(p.mount?.cling);
+    const pos = cam.position.clone();
+    const rot = cam.quaternion.clone();
+    const lifted = new Set();
+    const planted = new Map();
+    let turned = false;
+    let sideways = false;
+    for (let i = 0; i < 160 && p.mount; i++) {
+      const surface = gripSurface(p);
+      assert.ok(surface.transfer);
+      const moving = [-1, 1].filter((side) => surface.lift(side) > 0);
+      assert.ok(moving.length < 2, 'at least one hand must remain on bark');
+      if (moving.length) lifted.add(moving[0]);
+      for (const side of [-1, 1]) {
+        if (surface.lift(side) > 0) continue;
+        const hold = surface.hand(side);
+        assert.ok([w.trees[0], w.opening].includes(hold.id));
+        const anchor = hold.sample(0.407, side * 0.14).point;
+        const prior = planted.get(side);
+        if (prior?.id === hold.id)
+          assert.ok(prior.anchor.distanceTo(anchor) < 1e-6, 'a planted claw slid over the bark');
+        else planted.set(side, { id: hold.id, anchor });
+      }
+      if (p.mount.fraction >= 0.35 && !turned) {
+        g.move.look(0.025, -0.02);
+        turned = true;
+      }
+      tick();
+      assert.ok(cam.position.distanceTo(pos) < 0.09, 'sudden eye displacement');
+      assert.ok(cam.quaternion.angleTo(rot) < 0.09, 'sudden view rotation');
+      if (abs(up().y) < 0.1) sideways = true;
+      pos.copy(cam.position);
+      rot.copy(cam.quaternion);
+    }
+    assert.equal(lifted.size, 2);
+    assert.ok(sideways && up().y < -0.85);
+    assert.equal(p.mode, 'cling');
+    assert.ok(p.branch === w.opening);
+    assert.ok(abs(p.lookYaw - 0.025) < 1e-4);
+    assert.ok(abs(p.lookPitch + 0.26) < 1e-4);
+  }
+});
+
+test('a trunk fork takes either flank or the crown according to the approach, even facing the trunk', () => {
+  for (const w of worlds) {
+    for (const side of [-1, 0, 1]) {
+      const { p, g, tick, hold, until, up } = atFork(
+        w,
+        w.trees[0],
+        w.opening,
+        side ? -0.1 : 0.85,
+        side * 0.94
+      );
+      g.move.look(PI + p.theta - p.yaw, 0);
+      hold(8);
+      assert.ok(g.limb?.limb === w.opening);
+      tick({ hide: true });
+      assert.ok(p.mount?.cling);
+      until(() => !p.mount);
+      assert.equal(p.mode, 'cling');
+      assert.ok(p.branch === w.opening);
+      hold(45);
+      if (side) {
+        assert.ok(side * up().x > 0.88);
+        assert.ok(abs(up().y) < 0.28);
+      } else {
+        assert.ok(up().y > 0.88);
+        assert.equal(gripAction(p), 'Walk');
+      }
+    }
+  }
+});
+
+test('at a hollow with nuts, Hide has priority and the other button still forks onto the limb', () => {
+  const w = worlds[0];
+  const t = w.trees[1];
+  const b = t.branches[0];
+  for (const stash of [true, false]) {
+    const { p, g, tick, hold } = atFork(w, t, b);
+    g.pouch.push(w.nuts[0]);
+    assert.ok(g.cache === t.cache);
+    tick(stash ? { hide: true } : { grip: true });
+    assert.equal(!!g.dig, stash);
+    assert.equal(!!p.mount?.cling, !stash);
+    hold(125);
+    assert.equal(g.stored, stash ? 1 : 0);
+    assert.equal(p.mode, stash ? 'climb' : 'cling');
+    if (!stash) assert.ok(p.branch === b);
+  }
+});
+
+test('a buried branch root never offers a shortcut through the trunk', () => {
+  const w = worlds[0],
+    tree = w.trees[3],
+    limb = tree.wood[4];
+  const { g, p, tick } = atFork(w, tree, limb);
+  const h = limb.h - 0.8;
+  const theta = limb.a + PI;
+  Object.assign(p, g.move.bark.trunkPose(tree, h, theta), { h, theta });
+  assert.ok(!woodIndex(w).contact(p));
+  // The fat root is very close, but its exposed end is on the other side.
+  assert.ok(g.move.nearbyLimb()?.limb !== limb);
+  tick();
+  assert.ok(g.limb?.limb !== limb, 'release a previous offer if the trunk comes between us');
+});
+
+test('letting the stick settle beside a hollow keeps the same fork action', () => {
+  const w = worlds[0],
+    tree = w.trees[1],
+    limb = tree.branches[0];
+  const { g, p, tick, hold } = atFork(w, tree, limb);
+  g.pouch.push(w.nuts[0]);
+  p.climbSpeed = 5.8;
+  assert.equal(gripAction(p, g.limb, !!g.cache), 'Fork');
+  hold(32);
+  assert.ok(p.y + 0.42 - tree.cache.y > 1.86);
+  assert.equal(gripAction(p, g.limb, !!g.cache), 'Fork');
+  tick({ grip: true });
+  assert.ok(p.mount?.cling && p.mount.limb === limb);
+});
+
 test('a side fork can be taken from above, either side and underneath, then climbed back', () => {
   const w = worlds[0],
     primary = w.opening;

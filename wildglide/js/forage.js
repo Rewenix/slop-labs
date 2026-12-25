@@ -1,5 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import { TAU, random, clamp, flat, smooth, lerp, wrap, bearing } from './math.js';
+import { Batch, V, tint, tube, bounds, Visibility } from './mesh.js';
+import { attachment, poseAcorn, fitToSoil } from './acorns.js';
 const { sin, cos } = Math;
 
 function paint(size, draw, linear = false) {
@@ -15,11 +17,12 @@ function shell() {
   const rnd = random(17);
   return paint(512, (g, S) => {
     const gradient = g.createLinearGradient(0, 0, 0, 512);
-    gradient.addColorStop(0, '#5e2712');
-    gradient.addColorStop(0.21, '#bb5d19');
-    gradient.addColorStop(0.65, '#d7893d');
-    gradient.addColorStop(0.89, '#efb960');
-    gradient.addColorStop(1, '#b06021');
+    gradient.addColorStop(0, '#471e0a');
+    gradient.addColorStop(0.26, '#763409');
+    gradient.addColorStop(0.36, '#b2571e');
+    gradient.addColorStop(0.62, '#d78636');
+    gradient.addColorStop(0.94, '#efc271');
+    gradient.addColorStop(1, '#995b28');
     g.fillStyle = gradient;
     g.fillRect(0, 0, S, S);
     for (let i = 0; i < 850; i++) {
@@ -49,9 +52,9 @@ function cap() {
           y = row * 24 + rnd() * 4;
         const gradient = g.createLinearGradient(x, y - 16, x - 6, y + 24);
         gradient.addColorStop(0, '#221005');
-        gradient.addColorStop(0.43, '#54260c');
-        gradient.addColorStop(0.78, rnd.pick(['#a56a39', '#915124', '#c28242']));
-        gradient.addColorStop(1, '#ffb25d');
+        gradient.addColorStop(0.43, '#753e1b');
+        gradient.addColorStop(0.78, rnd.pick(['#bd915e', '#935a2a', '#c08b4d']));
+        gradient.addColorStop(1, '#dfb174');
         g.fillStyle = gradient;
         g.beginPath();
         g.moveTo(x - 17, y - 14);
@@ -84,75 +87,272 @@ function lathe(pts, sides = 16) {
     const k = 1 + 0.016 * sin(7 * a + 0.9 * uv.getY(i)) + 0.006 * sin(13 * a);
     position.setX(i, position.getX(i) * k);
     position.setZ(i, position.getZ(i) * k);
+    uv.setY(i, (position.getY(i) - pts[0][1]) / (pts.at(-1)[1] - pts[0][1]));
   }
   g.computeVertexNormals();
+  // The lathe keeps separate UVs at u=0 and u=1. The shell's reflection
+  // must still cross this join continuously when the player looks around.
+  const normal = g.attributes.normal;
+  for (let i = 0; i < pts.length; i++) {
+    const end = i + sides * pts.length;
+    const n = V().fromBufferAttribute(normal, i).add(V().fromBufferAttribute(normal, end)).normalize();
+    normal.setXYZ(i, n.x, n.y, n.z);
+    normal.setXYZ(end, n.x, n.y, n.z);
+  }
   return g;
 }
 
-// A broad sky reflection, narrow glint and warm transmitted edge on the shell.
-// The cap uses the same lighting with a much rougher response.
-function lacquer(tex, cap) {
-  return new T.ShaderMaterial({
-    uniforms: { albedo: { value: tex }, scales: { value: cap ? 1 : 0 } },
-    vertexShader: `
-      varying vec3 vN;
-      varying vec3 vEye;
-      varying vec2 vUV;
-      void main(){
-        vec4 mv=modelViewMatrix*instanceMatrix*vec4(position,1.);
-        vN=normalMatrix*mat3(instanceMatrix)*normal;
-        vEye=-mv.xyz;
-        vUV=uv;
-        gl_Position=projectionMatrix*mv;
-      }`,
-    fragmentShader: `
-      uniform sampler2D albedo;
-      uniform float scales;
-      varying vec3 vN;
-      varying vec3 vEye;
-      varying vec2 vUV;
-      void main(){
-        vec3 n=normalize(vN),eye=normalize(vEye);
-        vec3 key=normalize(vec3(-.78,.65,.38));
-        float s=max(0.,dot(n,key));
-        float h=max(0.,dot(normalize(key+eye),n));
-        float rim=pow(1.-clamp(dot(n,eye),0.,1.),2.7);
-        vec3 base=texture2D(albedo,vUV).rgb;
-        float ao=mix(1.-.72*smoothstep(.35,.68,vUV.y),.56+.48*smoothstep(.0,.51,vUV.y),scales);
-        float shade=.56+1.05*s+.16*n.y;
-        vec3 spec=vec3(1.,.79,.52)*(pow(h,34.)*.52+pow(h,7.)*.14);
-        vec3 c=ao*(base*shade+spec*mix(1.,.14,scales));
-        c+=rim*vec3(.91,.42,.065)*(.91+.42*n.y)*mix(1.,.32,scales);
-        gl_FragColor=vec4(c,1.);
-        #include <colorspace_fragment>
-      }`,
+// A curved lobed oak leaf in the same scale as the cupule. The midrib
+// and its veins are baked into the texture once, not drawn as thin lines.
+function leafTexture() {
+  const rand = random(854);
+  return paint(384, (g, s) => {
+    const tint = g.createLinearGradient(0, s, 0, 0);
+    tint.addColorStop(0, '#749039');
+    tint.addColorStop(0.61, '#b0c85e');
+    tint.addColorStop(1, '#e0de70');
+    g.fillStyle = tint;
+    g.beginPath();
+    g.moveTo(192, 382);
+    g.bezierCurveTo(141, 382, 98, 351, 113, 333);
+    g.bezierCurveTo(134, 300, 63, 331, 51, 289);
+    g.bezierCurveTo(37, 252, 117, 251, 79, 232);
+    g.bezierCurveTo(58, 220, 12, 229, 14, 187);
+    g.bezierCurveTo(18, 151, 117, 173, 88, 152);
+    g.bezierCurveTo(49, 134, 25, 118, 52, 87);
+    g.bezierCurveTo(87, 61, 144, 115, 133, 81);
+    g.bezierCurveTo(124, 48, 107, 18, 180, 4);
+    g.bezierCurveTo(259, -4, 269, 51, 239, 72);
+    g.bezierCurveTo(216, 93, 298, 58, 324, 74);
+    g.bezierCurveTo(359, 100, 331, 130, 291, 140);
+    g.bezierCurveTo(263, 149, 280, 161, 311, 154);
+    g.bezierCurveTo(376, 135, 407, 197, 311, 226);
+    g.bezierCurveTo(245, 248, 354, 229, 351, 264);
+    g.bezierCurveTo(352, 307, 275, 302, 274, 309);
+    g.bezierCurveTo(268, 317, 288, 329, 275, 347);
+    g.quadraticCurveTo(253, 378, 192, 382);
+    g.closePath();
+    g.fill();
+    g.lineWidth = 7;
+    g.strokeStyle = '#cebc549b';
+    g.stroke();
+    g.clip();
+    for (let i = 0; i < 4600; i++) {
+      const radius = rand.r(0.36, 3.8);
+      g.fillStyle = rand.pick(['#4d582e16', '#ffa65b1c', '#fbf7d525', '#242a1018']);
+      g.beginPath();
+      g.arc(rand() * s, rand() * s, radius, 0, TAU);
+      g.fill();
+    }
+    function vein(x, y, tx, ty, width) {
+      g.strokeStyle = '#f6e49086';
+      g.lineWidth = width;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(lerp(x, tx, 0.54), lerp(y, ty, 0.34), tx, ty);
+      g.stroke();
+    }
+    for (const [from, x, y] of [
+      [349, 118, 336],
+      [320, 41, 270],
+      [292, 21, 173],
+      [206, 55, 89],
+      [172, 142, 36],
+      [361, 281, 334],
+      [320, 348, 260],
+      [272, 378, 172],
+      [195, 330, 81],
+      [150, 239, 40],
+    ]) {
+      vein(192, from, x, y, 4.6);
+      for (let j = 1; j <= 7; j++) {
+        const f = j / 8;
+        const vx = lerp(192, x, f),
+          vy = lerp(from, y, f * 0.83);
+        vein(vx, vy, vx + (x - 192) * 0.15, vy + (j % 2 ? 34 : -43), 1.5);
+      }
+    }
+    vein(192, s, 191, 0, 7);
   });
 }
-export function forage(w, scene, paws) {
+
+// Shoots remain after harvesting. Small woody pieces bend out from a real
+// point inside the branch, split at nodes and end in the fruit's stalk.
+function shoots(group, w, low) {
+  const leaf = leafTexture();
+  const leafMat = new T.MeshLambertMaterial({
+    map: leaf,
+    vertexColors: true,
+    side: T.DoubleSide,
+    alphaTest: 0.47,
+  });
+  const wood = paint(256, (g, s) => {
+    const rnd = random(13);
+    g.fillStyle = '#beac97';
+    g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 1650; i++) {
+      g.fillStyle = rnd.pick(['#eaddbe90', '#795a412d', '#52361c4d']);
+      g.fillRect(rnd() * s, rnd() * s, rnd.r(0.5, 4), rnd.r(1, 47));
+    }
+    for (let i = 0; i < 66; i++) {
+      g.fillStyle = '#f6dcb07c';
+      g.fillRect(rnd() * s, rnd() * s, rnd.r(1, 11), rnd.r(0.5, 2));
+    }
+  });
+  const bark = new T.MeshLambertMaterial({ vertexColors: true, map: wood });
+  const branch = new Batch(),
+    foliage = new Batch(),
+    visibility = new Visibility();
+  const brown = [0.38, 0.225, 0.105];
+  for (const n of w.nuts) {
+    if (!n.stem) continue;
+    const rng = random(n.id * 313 + 31);
+    const { from, tip, out, ahead } = n.stem;
+    const node = (t, h, r, d, z) => {
+      const p = from.clone().lerp(tip, t).addScaledVector(out, d).addScaledVector(ahead, z);
+      p.y += h;
+      return { ...p, r };
+    };
+    const lift = rng.r(0.03, 0.17),
+      reach = rng.r(0.14, 0.31);
+    const joints = [
+      { ...from, r: 0.051 },
+      node(0.19, rng.r(-0.02, 0.061), 0.038, 0.14, 0.095),
+      node(0.53, lift * 0.56, 0.028, reach, 0.163),
+      node(0.77, lift, 0.022, reach * 0.85, 0.125),
+      node(0.95, lift * 0.8, 0.016, reach * 0.45, 0.043),
+      node(0.99, 0.057, 0.013, 0.029, 0.009),
+      { ...tip, r: 0.01 },
+    ];
+    const curve = new T.CatmullRomCurve3(joints.map((p) => V().copy(p)));
+    const points = [];
+    for (let i = 0; i < joints.length - 1; i++) {
+      points.push(joints[i]);
+      const mid = curve.getPoint((i + 0.5) / (joints.length - 1));
+      points.push({ ...mid, r: lerp(joints[i].r, joints[i + 1].r, 0.5) });
+    }
+    points.push(joints.at(-1));
+    tube(branch, points, low ? 5 : 7, { color: brown, rough: 0.112, meters: 0.43 });
+    const season = w.map.id;
+    const hue =
+      season === 2
+        ? rng.pick([
+            [1.33, 0.29, 0.12],
+            [1.52, 0.53, 0.23],
+            [1.21, 0.72, 0.55],
+          ])
+        : season === 1
+          ? [0.29, 0.81, 0.63]
+          : [0.61, 1.05, 0.46];
+    for (const [k, s, f, h] of [
+      [2, 0.68, -0.26, -0.18],
+      [3, 0.32, 0.52, 0.36],
+      [4, -0.27, 0.58, 0.61],
+      [4, 0.57, -0.52, 0.52],
+    ]) {
+      if (k === 2 && rng() < 0.29) continue;
+      const size = rng.r(0.34, 0.63);
+      const dir = out
+        .clone()
+        .multiplyScalar(s)
+        .addScaledVector(ahead, f)
+        .addScaledVector(V(0, 1, 0), h)
+        .normalize();
+      dir.applyAxisAngle(V(0, 1, 0), rng.r(-0.22, 0.22));
+      const p = V().copy(joints[k]).addScaledVector(dir, 0.079);
+      const cross = V()
+        .crossVectors(dir, V(0, 1, 0))
+        .normalize()
+        .applyAxisAngle(dir, rng.r(-1.09, 1.09));
+      tube(
+        branch,
+        [
+          { ...joints[k], r: 0.009 },
+          { ...p, r: 0.0045 },
+        ],
+        4,
+        { color: brown }
+      );
+      const normal = V().crossVectors(cross, dir).normalize();
+      const tinting = tint(hue, rng.r(0.82, 1.17));
+      const rows = low ? 3 : 6;
+      for (let j = 0; j <= rows; j++) {
+        const v = j / rows;
+        const roll = cross.clone().applyAxisAngle(dir, v * 0.46);
+        const mid = p
+          .clone()
+          .addScaledVector(dir, v * size)
+          .addScaledVector(normal, size * 0.128 * sin(v * Math.PI));
+        mid.y -= size * v * v * 0.29;
+        const face = normal
+          .clone()
+          .addScaledVector(dir, 0.63 * v - 0.18)
+          .normalize();
+        for (let l = -1; l <= 1; l++) {
+          const pt = mid
+            .clone()
+            .addScaledVector(roll, l * size * 0.26)
+            .addScaledVector(face, Math.abs(l) * size * 0.065);
+          const vertex = foliage.vertex(
+            pt,
+            face
+              .clone()
+              .addScaledVector(roll, -l * 0.31)
+              .normalize(),
+            0.5 * l + 0.5,
+            v,
+            tint(tinting, 0.56 + 0.53 * v + 0.15 * Math.abs(l))
+          );
+          if (j && l !== -1) foliage.quad(vertex - 4, vertex - 3, vertex, vertex - 1);
+        }
+      }
+    }
+    const box = bounds(tip, 1.5);
+    branch.part(box, 46);
+    foliage.part(box, 46);
+  }
+  branch.mesh(group, bark, false, true, visibility);
+  foliage.mesh(group, leafMat, false, true, visibility);
+  return { visibility, leaf, wood };
+}
+
+export function forage(w, scene, paws, low = false) {
+  fitToSoil(w, low);
   const dummy = new T.Object3D();
   const shellMap = shell(),
     capMap = cap();
-  const glowMap = radial([
-    [0, '#ffffca'],
-    [0.11, '#ffd9659a'],
-    [0.41, '#ffa6294a'],
-    [1, '#ff890000'],
-  ]);
   const darkMap = radial([
     [0, '#180b00ee'],
     [0.56, '#1c1300a0'],
     [1, '#1c110000'],
   ]);
-  const varnish = lacquer(shellMap, false),
-    hat = lacquer(capMap, true);
-  const stem = new T.MeshLambertMaterial({ color: 0x8c5729 });
-  const glow = new T.MeshBasicMaterial({
-    map: glowMap,
-    transparent: true,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-    opacity: 0.56,
+  const varnish = new T.MeshStandardMaterial({
+    map: shellMap,
+    roughness: 0.45,
+    bumpMap: shellMap,
+    bumpScale: 0.00034,
   });
+  // A small reflection of the sky on the waxy shell, including in
+  // leaf shade. The glint tracks the normal in world space.
+  varnish.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      vec3 skyRay = inverseTransformDirection(reflect(normalize(-vViewPosition), normal), viewMatrix);
+      float reflection = max(0.,dot(skyRay,normalize(vec3(-.69,.078,.49))));
+      float light = .029*smoothstep(-.4,.94,skyRay.y) + .038*pow(reflection,4.) + .117*pow(reflection,33.);
+      outgoingLight+=vec3(.96,.95,.89)*light;
+      #include <opaque_fragment>
+    `
+    );
+  };
+  const hat = new T.MeshStandardMaterial({
+    map: capMap,
+    roughness: 0.87,
+    bumpMap: capMap,
+    bumpScale: 0.013,
+  });
+  const stem = new T.MeshLambertMaterial({ color: 0x80552f });
   const dark = new T.MeshBasicMaterial({
     map: darkMap,
     transparent: true,
@@ -163,9 +363,11 @@ export function forage(w, scene, paws) {
   const group = new T.Group();
   group.name = 'Acorns';
   scene.add(group);
+  const { visibility, leaf, wood } = shoots(group, w, low);
   function instances(geo, mat, n = w.nuts.length) {
     const obj = new T.InstancedMesh(geo, mat, n);
     obj.frustumCulled = false;
+    obj.receiveShadow = mat !== dark;
     obj.instanceMatrix.setUsage(T.DynamicDrawUsage);
     group.add(obj);
     return obj;
@@ -175,16 +377,18 @@ export function forage(w, scene, paws) {
   const body = instances(
     lathe(
       [
-        [0.0002, -0.164],
-        [0.031, -0.132],
-        [0.084, -0.088],
-        [0.111, -0.03],
+        [0.0002, -0.165],
+        [0.015, -0.15],
+        [0.022, -0.135],
+        [0.053, -0.122],
+        [0.092, -0.087],
+        [0.111, -0.039],
         [0.118, 0.038],
         [0.112, 0.096],
         [0.08, 0.12],
         [0, 0.128],
       ],
-      21
+      low ? 18 : 32
     ),
     varnish,
     amount
@@ -201,13 +405,13 @@ export function forage(w, scene, paws) {
         [0.029, 0.176],
         [0, 0.179],
       ],
-      21
+      low ? 18 : 32
     ),
     hat,
     amount
   );
   const twig = instances(
-    new T.CylinderGeometry(0.009, 0.017, 0.091, 6).rotateZ(-0.35).translate(0.014, 0.205, 0),
+    new T.CylinderGeometry(0.01, 0.017, attachment - 0.155, 7).translate(0, (0.155 + attachment) * 0.5, 0),
     stem,
     amount
   );
@@ -223,13 +427,17 @@ export function forage(w, scene, paws) {
     ),
     varnish
   );
+  // Keep the stalk connected at a distance by including it in the
+  // simplified cap. Otherwise it disappears a few steps up the branch.
   const farCap = instances(
     lathe(
       [
         [0.126, 0.04],
         [0.146, 0.089],
         [0.078, 0.155],
-        [0, 0.178],
+        [0.015, 0.178],
+        [0.01, attachment],
+        [0, attachment],
       ],
       8
     ),
@@ -238,14 +446,16 @@ export function forage(w, scene, paws) {
   const test = new T.Frustum(),
     matrix = new T.Matrix4(),
     sphere = new T.Sphere(new T.Vector3(), 1);
-  const glows = instances(sq, glow),
-    shadows = instances(sq, dark);
+  const shadows = instances(sq, dark);
   const nutParts = [body, crown, twig];
   // The held acorn shares the world meshes, but follows the independent
   // forepaw projection. It stays between the claws as the camera looks around.
-  const stalk = new T.MeshBasicMaterial({ color: 0x79502e });
-  const held = nutParts.map((part, i) => {
-    const o = new T.InstancedMesh(part.geometry, i === 2 ? stalk : part.material, 1);
+  const sky = new T.HemisphereLight(w.map.sky, w.map.ground, 1.96);
+  const key = new T.DirectionalLight(w.map.sunlight, 2.2);
+  key.position.set(-1, 1, 1);
+  paws.add(sky, key);
+  const held = nutParts.map((part) => {
+    const o = new T.InstancedMesh(part.geometry, part.material, 1);
     o.frustumCulled = false;
     o.visible = false;
     paws.add(o);
@@ -295,22 +505,10 @@ export function forage(w, scene, paws) {
     dummy.updateMatrix();
     o.setMatrixAt(k, dummy.matrix);
   };
-  const dots = new Float32Array(w.nuts.length * 3);
-  const sparks = new T.BufferGeometry();
-  sparks.setAttribute('position', new T.BufferAttribute(dots, 3));
-  const flecks = new T.Points(
-    sparks,
-    new T.PointsMaterial({
-      color: 0xffe399,
-      size: 0.087,
-      map: glowMap,
-      transparent: true,
-      blending: T.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
-  flecks.frustumCulled = false;
-  group.add(flecks);
+  const z = V(0, 0, 1);
+  const white = new T.Color();
+  const tones = [0xffedcd, 0xfffcf4, 0xe4c29f, 0xf6eacf, 0xffecd4].map((hex) => new T.Color(hex));
+  for (const obj of [body, crown, farBody, farCap]) obj.setColorAt(0, white);
   return {
     pose,
     update(run, cam, t) {
@@ -319,38 +517,34 @@ export function forage(w, scene, paws) {
         num = 0;
       offer(run, cam);
       test.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+      visibility.update(cam);
       for (const n of w.nuts) {
-        sphere.center.set(n.x, n.y + 0.16, n.z);
+        sphere.center.copy(n.fruit);
         const distance = sphere.center.distanceToSquared(cam.position);
-        if (n.taken || distance > 676 || !test.intersectsSphere(sphere)) continue;
-        if (distance < 64) {
-          part(body, n.x, n.y + 0.164, n.z, 0, n.id * 14, 0.26 * cos(7 * n.id), 1, 1, 1, j);
-          crown.setMatrixAt(j, dummy.matrix);
-          twig.setMatrixAt(j, dummy.matrix);
+        if (n.taken || distance > 1600 || !test.intersectsSphere(sphere)) continue;
+        poseAcorn(dummy, n, t);
+        const tone = tones[n.id % tones.length];
+        if (distance < 100) {
+          for (const o of nutParts) o.setMatrixAt(j, dummy.matrix);
+          body.setColorAt(j, tone);
+          crown.setColorAt(j, tones[(n.id + 1) % tones.length]);
           j++;
         } else {
-          part(farBody, n.x, n.y + 0.164, n.z, 0, n.id * 14, 0.26 * cos(7 * n.id), 1, 1, 1, k);
+          farBody.setMatrixAt(k, dummy.matrix);
+          farBody.setColorAt(k, tone);
+          farCap.setColorAt(k, tones[(n.id + 1) % tones.length]);
           farCap.setMatrixAt(k++, dummy.matrix);
         }
-        part(shadows, n.x, n.y + 0.019, n.z, -Math.PI / 2, 0, 0, 0.49, 0.43, 1, num);
-        dummy.position.set(n.x, n.y + 0.173, n.z);
-        dummy.quaternion.copy(cam.quaternion);
-        const d = cam.position.distanceTo(dummy.position);
-        dummy.position.lerp(cam.position, -0.145 / Math.max(0.25, d));
-        dummy.scale.setScalar((0.75 + 0.12 * sin(t * 3.1 + n.id)) * clamp(0.11 * d, 0.89, 2.0));
-        dummy.updateMatrix();
-        glows.setMatrixAt(num, dummy.matrix);
-        dots[num * 3] = n.x + 0.19 * cos(t * 2 + n.id);
-        dots[num * 3 + 1] = n.y + 0.31 + ((t * 0.79 + n.id * 0.641) % 1) * 0.52;
-        dots[num * 3 + 2] = n.z + 0.1 * sin(t * 1.6 + n.id);
-        num++;
+        if (!n.stem && distance < 225) {
+          dummy.position.set(n.x, n.floor + 0.006, n.z);
+          dummy.scale.set(0.46 * n.size, 0.44 * n.size, 1);
+          dummy.quaternion.setFromUnitVectors(z, n.normal);
+          dummy.updateMatrix();
+          shadows.setMatrixAt(num++, dummy.matrix);
+        }
       }
-      sparks.setDrawRange(0, num);
-      sparks.attributes.position.needsUpdate = true;
-      for (const obj of [glows, shadows]) {
-        obj.count = num;
-        obj.instanceMatrix.needsUpdate = true;
-      }
+      shadows.count = num;
+      shadows.instanceMatrix.needsUpdate = true;
       for (const obj of [farBody, farCap]) {
         obj.count = k;
         obj.instanceMatrix.needsUpdate = true;
@@ -374,9 +568,12 @@ export function forage(w, scene, paws) {
           );
           crown.setMatrixAt(j, dummy.matrix);
           twig.setMatrixAt(j, dummy.matrix);
+          body.setColorAt(j, white);
+          crown.setColorAt(j, white);
           j++;
         }
       }
+      for (const obj of [body, crown, farBody, farCap]) obj.instanceColor.needsUpdate = true;
       for (const obj of nutParts) {
         obj.count = j;
         obj.instanceMatrix.needsUpdate = true;
@@ -387,7 +584,9 @@ export function forage(w, scene, paws) {
         o.removeFromParent();
         o.dispose();
       }
-      for (const t of [stalk, shellMap, capMap, glowMap, darkMap]) t.dispose();
+      sky.removeFromParent();
+      key.removeFromParent();
+      for (const t of [shellMap, capMap, darkMap, leaf, wood]) t.dispose();
     },
   };
 }

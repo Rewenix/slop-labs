@@ -1,5 +1,6 @@
 import { Movement, gripping, clinging } from './motion.js';
 import { Hunt } from './hunt.js';
+import { arcAt } from './wood.js';
 import { flat, dist, bearing, wrap } from './math.js';
 
 export const CAPACITY = 3,
@@ -74,21 +75,23 @@ export class Run {
     if (input.pressed && gripping(p)) this.jumps++;
     // Honor the prompt the player actually saw. A few centimetres of
     // residual climbing velocity must not cancel an in-range button press.
-    const action = input.hide && !input.grip && !input.pressed && !this.cooldown && !p.mount && !this.dig;
+    const action = input.hide && !input.grip && !input.pressed && !p.mount && !this.dig;
+    const atCache = !!(this.cache && this.carried && gripping(p));
     const offered = !!this.limb;
-    if (action && this.cache && this.carried && gripping(p)) this.beginHide();
-    else if (action && this.limb) this.move.perch(this.limb);
+    if (action && atCache) {
+      if (!this.cooldown) this.beginHide();
+    } else if (action && this.limb) this.move.fork(this.limb);
     this.move.step(
       dt,
-      this.dig ? blank : input.grip ? { ...input, reach: this.limb } : input,
+      this.dig ? blank : input.grip ? { ...input, reach: this.limb, atCache } : input,
       this.carried > 0 && this.cache?.tree === p.tree
     );
     this.gather();
     this.cache = this.inReach();
     this.limb = this.move.nearbyLimb(this.limb);
-    if (action && !offered && !this.dig && !p.mount) {
-      if (this.cache && this.carried && gripping(p)) this.beginHide();
-      else if (this.limb) this.move.perch(this.limb);
+    if (action && !offered && !atCache && !this.dig && !p.mount) {
+      if (this.cache && this.carried && gripping(p) && !this.cooldown) this.beginHide();
+      else if (this.limb) this.move.fork(this.limb);
       else {
         this.emit('unavailable', { why: this.carried === 0 ? 'empty' : this.cache ? 'land' : 'far' });
         this.scan = 3.5;
@@ -110,8 +113,14 @@ export class Run {
     const p = this.p;
     if (this.pickupDelay || this.carried >= CAPACITY) return;
     for (const n of this.world.nuts) {
-      if (n.taken || abs(n.x - p.x) > 1.05 || abs(n.z - p.z) > 1.05) continue;
-      if (Math.hypot(n.x - p.x, n.z - p.z, (n.y - p.y) * 0.87) < 0.99) {
+      if (n.taken || abs(n.x - p.x) > 2 || abs(n.z - p.z) > 2) continue;
+      // A hanging acorn can be reached from its stem or the fruit itself.
+      // On the underside follow the curved limb, not the height of its top.
+      const onLimb = p.mode === 'cling' && n.branch === p.branch;
+      const reachable = onLimb
+        ? abs(p.along - arcAt(n.branch, n.u)) < 0.96
+        : Math.hypot(n.x - p.x, n.z - p.z, (n.y - p.y) * 0.87) < 0.99;
+      if (reachable || (n.branch && dist(n.fruit, p) < 0.76)) {
         n.taken = true;
         this.pouch.push(n);
         this.found++;
@@ -127,7 +136,11 @@ export class Run {
     const p = this.p;
     for (const c of this.world.caches) {
       if (c.count >= CACHE_SIZE) continue;
-      if (p.tree === c.tree && abs(c.y - p.y - 0.42) < 1.86) return c;
+      // Allow the last fraction of a stride after releasing the stick.
+      // Otherwise the same touch button can change from Fork to Walk
+      // while the player is reaching for it next to a hollow.
+      const reach = this.carried && c === this.cache ? 2.14 : 1.86;
+      if (p.tree === c.tree && abs(c.y - p.y - 0.42) < reach) return c;
       if (flat(p, c) < 1.95 && abs(c.y - p.y - 0.4) < 1.65) return c;
     }
     return null;
@@ -158,9 +171,10 @@ export class Run {
       score = Infinity;
     for (const item of isCache ? this.world.caches : this.world.nuts) {
       if (isCache ? item.count >= CACHE_SIZE : item.taken) continue;
-      const d = dist(item, p);
-      const dir = cos(wrap(bearing(p, item) - p.yaw));
-      let cost = d * (1.15 - 0.32 * dir) + max(0, item.y - p.y - 1.6) * 0.64;
+      const target = item.fruit || item;
+      const d = dist(target, p);
+      const dir = cos(wrap(bearing(p, target) - p.yaw));
+      let cost = d * (1.15 - 0.32 * dir) + max(0, target.y - p.y - 1.6) * 0.64;
       if (isCache && p.tree === item.tree) cost *= 0.15;
       if (this.stored === 0 && isCache && p.mode !== 'climb' && p.y > 4.5 && p.z >= 4 && item.id === 0)
         cost *= 0.27;

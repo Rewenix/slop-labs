@@ -1,11 +1,14 @@
-import { Vector3 } from '../vendor/three.module.min.js';
-import { clamp, lerp } from './math.js';
+import { Vector3, Matrix4, Quaternion } from '../vendor/three.module.min.js';
+import { clamp, lerp, smooth } from './math.js';
 import { trunkAt } from './forests.js';
 import { conformBark } from './bark.js';
 
 const { min, max, sqrt, cos, sin, atan2, hypot } = Math;
 const axes = new WeakMap();
 const up = new Vector3(0, 1, 0);
+const basis = new Matrix4();
+export const surfaceRotation = (f) =>
+  new Quaternion().setFromRotationMatrix(basis.makeBasis(f.right, f.normal, f.forward.clone().negate()));
 
 // Distances along the bent centerline are in meters. Adjacent segments share
 // tangent frames, matching the cross sections used to draw the bark.
@@ -151,31 +154,8 @@ export function clawGap(surface, tip) {
   );
 }
 
-// Grip locations are expressed in the body's frame, never in the player's
-// view frame. Sample the actual triangles so the claws follow knots and ridges.
-export function gripSurface(p) {
-  const m = p.mount;
-  if (m?.fork) {
-    // Reach onto the new bough with one paw while the trailing paw
-    // finishes a step on the original one.
-    const body = p.frame.point.clone().addScaledVector(p.frame.normal, 0.23);
-    const from = nearestHold(m.source, body, m.sourceDir),
-      to = nearestHold(m.limb, body, m.dir);
-    const sample = (a = 0, w = 0) => {
-      const owner = m.fraction > (w > 0 ? 0.29 : 0.56) ? to : from;
-      return owner.sample(Math.min(a, owner.ahead - 0.012), w);
-    };
-    return { ...p.frame, kind: 'branch', id: m, ahead: m.fraction > 0.5 ? to.ahead : from.ahead, sample };
-  }
-  if (p.mode === 'cling') return onLimb(p.branch, p.along, p.orbit, p.direction);
-  if (p.mode !== 'climb' || !p.tree) return null;
-  const { tree: t, h, theta } = p;
+function onTrunk(t, h, theta) {
   const trunk = trunkAt(t, h);
-  if (m) {
-    const hold = nearestHold(m.limb, { x: p.x, y: p.y + 0.31, z: p.z }, 1);
-    const gap = hypot(p.x - trunk.x, p.z - trunk.z) - trunk.r;
-    if (gap > 0.63 || (hold.point.distanceTo(p) < gap + 0.08 && m.elapsed > 0.22 * m.duration)) return hold;
-  }
   function frame(a, w) {
     const tr = trunkAt(t, h + a);
     // Positive lateral along the right paw goes toward decreasing theta.
@@ -188,6 +168,78 @@ export function gripSurface(p) {
   }
   const sample = (a = 0, w = 0) => conformBark(t, frame(a, w));
   return { ...frame(0, 0), radius: trunk.r, kind: 'trunk', id: t, sample };
+}
+
+function between(a, b, t) {
+  const q = surfaceRotation(a).slerp(surfaceRotation(b), t);
+  return {
+    point: new Vector3().lerpVectors(a.point, b.point, t),
+    normal: new Vector3(0, 1, 0).applyQuaternion(q),
+    forward: new Vector3(0, 0, -1).applyQuaternion(q),
+    right: new Vector3(1, 0, 0).applyQuaternion(q),
+    radius: lerp(a.radius, b.radius, t),
+  };
+}
+
+// Each hand crosses the junction separately. Only the reaching hand
+// interpolates in space. The other hand samples the real bark throughout.
+function handover(m, from, to, body) {
+  const t = m.fraction;
+  const first = m.lead || 1;
+  const weight = (u) => lerp(from.kind === 'branch' ? 1 : 0, to.kind === 'branch' ? 1 : 0, u);
+  const progress = (side) => (side === first ? smooth(0.055, 0.48, t) : smooth(0.52, 0.945, t));
+  const hand = (side) => {
+    const u = progress(side);
+    if (u === 0) return from;
+    if (u === 1) return to;
+    return {
+      ...between(from, to, u),
+      branchWeight: weight(u),
+      kind: u > 0.5 ? to.kind : from.kind,
+      ahead: to.ahead,
+      sample: (a, w) => between(from.sample(a, w), to.sample(a, w), u),
+    };
+  };
+  return {
+    ...body,
+    transfer: true,
+    branchWeight: weight(t),
+    kind: t > 0.5 ? to.kind : from.kind,
+    id: m,
+    hand,
+    sample: (a = 0, w = 0) => hand(w > 0 ? 1 : -1).sample(a, w),
+    lift(side) {
+      const u = progress(side);
+      return 4 * u * (1 - u);
+    },
+  };
+}
+
+// Grip locations are expressed in the body's frame, never in the player's
+// view frame. Sample the actual triangles so the claws follow knots and ridges.
+export function gripSurface(p) {
+  const m = p.mount;
+  if (m?.fork) {
+    const from = onLimb(m.source, m.sourceAlong, m.sourceOrbit, m.sourceDir);
+    const to = onLimb(m.limb, m.along, m.angle, m.dir);
+    return handover(m, from, to, p.frame);
+  }
+  if (p.mode === 'cling') return onLimb(p.branch, p.along, p.orbit, p.direction);
+  if (p.mode !== 'climb' || !p.tree) return null;
+  const { tree: t, h, theta } = p;
+  if (m?.cling) {
+    // The torso is travelling along the path. Keep both sets of holds
+    // fixed in bark coordinates until each wrist actually lets go.
+    const from = onTrunk(t, m.startH, m.startTheta);
+    const to = onLimb(m.limb, m.along, m.angle, 1);
+    return handover(m, from, to, between(from, to, m.fraction));
+  }
+  const from = onTrunk(t, h, theta);
+  if (!m) return from;
+  const hold = nearestHold(m.limb, { x: p.x, y: p.y + 0.31, z: p.z }, 1);
+  const trunk = trunkAt(t, h);
+  const gap = hypot(p.x - trunk.x, p.z - trunk.z) - trunk.r;
+  return gap > 0.63 || (hold.point.distanceTo(p) < gap + 0.08 && m.elapsed > 0.22 * m.duration) ? hold : from;
 }
 
 // Each rigid segment occupies the cells touched by its radius, with space

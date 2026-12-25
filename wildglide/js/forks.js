@@ -1,12 +1,9 @@
-import { Matrix4, Quaternion, Vector3 } from '../vendor/three.module.min.js';
+import { Vector3 } from '../vendor/three.module.min.js';
 import { clamp, lerp } from './math.js';
-import { arcAt, around, branchFrame, lengthOf, nearestArc, tipLimit } from './wood.js';
+import { arcAt, around, branchFrame, lengthOf, nearestArc, tipLimit, surfaceRotation } from './wood.js';
 
 const { abs, min, max, sin, cos } = Math;
 const v = () => new Vector3();
-const basis = new Matrix4();
-const rotation = (f) =>
-  new Quaternion().setFromRotationMatrix(basis.makeBasis(f.right, f.normal, f.forward.clone().negate()));
 
 export function nearestFork(p, previous) {
   if (p.mode !== 'cling' || p.returning || p.mount) return null;
@@ -44,7 +41,7 @@ export function forkPath(p, limb, minAlong, dir, wood, valid) {
   const torso = start.point.clone().addScaledVector(start.normal, 0.26);
   const maxAlong = max(minAlong, tipLimit(limb));
   const along = clamp(nearestArc(limb, torso), minAlong, maxAlong);
-  const initial = rotation(start);
+  const initial = surfaceRotation(start);
   const options = [];
   for (const shift of [0, 0.19, -0.19, 0.43, -0.43]) {
     const s = along + shift;
@@ -55,7 +52,7 @@ export function forkPath(p, limb, minAlong, dir, wood, valid) {
     for (const delta of [0, 0.36, -0.36, 0.74, -0.74, 1.15, -1.15, 1.56, -1.56]) {
       const end = branchFrame(limb, s, a + delta, dir);
       if (start.normal.dot(end.normal) < -0.55 || !valid(end)) continue;
-      const turn = rotation(end);
+      const turn = surfaceRotation(end);
       const cost = end.point.distanceTo(start.point) + 0.24 * turn.angleTo(initial) + abs(shift) * 0.18;
       options.push({ cost, turn, end, along: s, angle: a + delta });
     }
@@ -105,6 +102,7 @@ export function forkPath(p, limb, minAlong, dir, wood, valid) {
       sourceAlong: p.along,
       sourceOrbit: p.orbit,
       sourceDir: p.direction,
+      lead: v().subVectors(end.point, start.point).dot(start.right) < 0 ? -1 : 1,
       r: start.radius,
       yaw: p.lookYaw,
       pitch: p.lookPitch,

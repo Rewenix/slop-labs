@@ -11,6 +11,13 @@ const text = (el, value) => {
   if (el.textContent !== value) el.textContent = value;
 };
 const cacheAxis = () => new T.Vector3();
+const gripLabels = {
+  Fork: ['fork', 'Fork onto branch'],
+  Grip: ['grip', 'Grip branch'],
+  Top: ['up', 'Return to top'],
+  Walk: ['walk', 'Walk on branch'],
+  Stop: ['pause', 'Stop circling'],
+};
 // Keep a marker's bearing and find the nearest free vertical slot. A
 // secondary scout icon should disappear before it obscures a control.
 export function markerY(x, y, rx, ry, height, occupied, priority) {
@@ -54,8 +61,9 @@ class Marker {
   show(item, cam, p, type, priority, width, height, mobile, used) {
     const threat = type === 'fox' || type === 'hawk',
       hollow = type === 'cache';
+    const target = item.fruit || item;
     const local = this.v
-      .set(item.x, item.y + (threat ? 0.92 : hollow ? 0.75 : 0.62), item.z)
+      .set(target.x, target.y + (threat ? 0.92 : hollow ? 0.75 : 0.3), target.z)
       .applyMatrix4(cam.matrixWorldInverse);
     const side = local.x,
       up = local.y;
@@ -64,7 +72,7 @@ class Marker {
       safeY = mobile ? 64 : 86;
     const dx = width * 0.5,
       dy = height * 0.5;
-    const d = dist(item, p);
+    const d = dist(target, p);
     const behind = proj.z > 1 || proj.z < -1;
     const x = dx * proj.x,
       y = -dy * proj.y;
@@ -115,8 +123,8 @@ class Marker {
       text(this.label, '');
       text(this.distance, '');
     } else {
-      const target = hollow ? 'Hollow' : 'Acorn';
-      text(this.label, showName ? target : '');
+      const name = hollow ? 'Hollow' : 'Acorn';
+      text(this.label, showName ? name : '');
       text(this.distance, showName || !priority ? Math.ceil(d) + ' m' : '');
     }
     this.node.style.transform =
@@ -221,13 +229,13 @@ export class Hud {
       );
     }
     if (g.hunt.threat) return '';
-    if (g.limb?.fork)
+    if (g.limb?.trunk) return touch ? 'Tap Fork to grip the branch' : key('E') + ' Fork onto branch';
+    if (g.limb)
       return touch
         ? g.limb.back
           ? 'Tap Fork to return to the main branch'
           : 'Tap Fork to follow the side branch'
         : key('E') + (g.limb.back ? ' Return to main branch' : ' Follow side branch');
-    if (g.limb) return touch ? 'Tap Perch to step onto the branch' : key('E') + ' Step onto branch';
     if (!this.settings.hints) return '';
     if (p.mode === 'cling') {
       if (p.returning) return 'Climbing back on top';
@@ -343,7 +351,7 @@ export class Hud {
         add(primary, 'cache');
       } else if (g.start && (g.time > 3 || g.scan > 0 || g.stored > 0)) {
         primary = g.nearest(false);
-        if (primary && (dist(primary, p) > 2.35 || g.scan > 0)) add(primary, 'acorn');
+        if (primary && (dist(primary.fruit || primary, p) > 5.2 || g.scan > 0)) add(primary, 'acorn');
       }
     }
     if (g.scan > 0 && !g.dig) {
@@ -383,41 +391,29 @@ export class Hud {
     }
     const isAir = p.mode === 'glide' || p.mode === 'air';
     const canHide = g.cache && g.carried && gripping(p) && !g.dig && !p.mount;
-    const canPerch = g.limb && !canHide && !g.dig && !p.mount;
+    const canFork = g.limb && !canHide && !g.dig && !p.mount;
     const action = $('touchHide');
-    action.hidden = !canHide && !canPerch;
+    action.hidden = !canHide && !canFork;
     if (!action.hidden) {
-      const fork = g.limb?.fork;
-      setIcon(action, canHide ? 'stash' : fork ? 'fork' : 'tree', canHide ? 'Hide' : fork ? 'Fork' : 'Perch');
+      setIcon(action, canHide ? 'stash' : 'fork', canHide ? 'Hide' : 'Fork');
       action.setAttribute(
         'aria-label',
         canHide
           ? 'Hide acorns'
-          : fork
-            ? g.limb.back
+          : g.limb.trunk
+            ? 'Grip the branch from the trunk'
+            : g.limb.back
               ? 'Return to main branch'
               : 'Follow side branch'
-            : 'Step onto branch'
       );
     }
-    const grip = g.dig ? '' : gripAction(p, g.limb);
+    const grip = g.dig ? '' : gripAction(p, g.limb, canHide);
     const gripButton = $('touchGrip');
     gripButton.hidden = $('gripKey').hidden = !grip;
     if (grip) {
-      const label =
-        grip === 'Grip'
-          ? 'Grip branch'
-          : grip === 'Top'
-            ? 'Return to top'
-            : grip === 'Walk'
-              ? 'Walk on branch'
-              : 'Stop circling';
+      const [glyph, label] = gripLabels[grip];
       text($('gripLabel'), label);
-      setIcon(
-        gripButton,
-        grip === 'Grip' ? 'grip' : grip === 'Top' ? 'up' : grip === 'Walk' ? 'walk' : 'pause',
-        grip
-      );
+      setIcon(gripButton, glyph, grip);
       if (gripButton.getAttribute('aria-label') !== label) gripButton.setAttribute('aria-label', label);
     }
     const jumpLabel = isAir ? 'Glide' : clinging(p) ? 'Leap' : 'Jump';

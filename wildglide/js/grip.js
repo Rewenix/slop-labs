@@ -35,6 +35,12 @@ function orient(target, surface, matrix) {
   target.setFromRotationMatrix(matrix).normalize();
 }
 
+// During a transfer, the shoulders and each wrist change posture at
+// different times. Ease between holds instead of snapping at the midpoint.
+function branchWeight(g) {
+  return g.branchWeight ?? (g.kind === 'branch' ? 1 : 0);
+}
+
 function light(material, state, sky) {
   const u = material.uniforms;
   u.skyUp.value.copy(sky);
@@ -248,8 +254,8 @@ function createArm(geometry, fingers, rig, root) {
       const reach = delta === null ? restA : a + shift;
       if ((delta && w * side < 0.022) || (shift > 0 && reach > support.ahead - 0.135)) continue;
       const surface = support.sample(reach, w);
-      const branch = support.kind === 'branch';
-      const scale = branch ? 0.0395 : 0.041;
+      const branch = branchWeight(support);
+      const scale = lerp(0.041, 0.0395, branch);
       const normal = surface.normal;
       hand.position.copy(surface.point).addScaledVector(normal, scale + arc * 0.075);
       orient(hand.quaternion, surface, base);
@@ -258,15 +264,15 @@ function createArm(geometry, fingers, rig, root) {
       inverse.copy(hand.matrix).invert();
       u.furScale.value = scale;
       // Curl the wrist inward, open on recovery, close before taking weight.
-      const fan = branch ? smoothstep(support.radius, 0.084, 0.29) : 1;
+      const fan = lerp(1, smoothstep(support.radius, 0.084, 0.29), branch);
       pose(
         0,
         0,
         0,
         0,
         0,
-        (branch ? 4 + 36 * fan : 14) + arc * 7,
-        (branch ? -3 : 3) + arc * 6,
+        lerp(14, 4 + 36 * fan, branch) + arc * 7,
+        lerp(3, -3, branch) + arc * 6,
         0,
         0.62 - 0.43 * arc,
         0.32 + 0.53 * fan + 0.3 * arc
@@ -313,13 +319,13 @@ function createArm(geometry, fingers, rig, root) {
     e[13] = origin.y + offset * e[5];
     e[14] = origin.z + offset * e[6];
   }
-  function follow(g) {
-    const branch = g.kind === 'branch';
+  function follow(g, camera, chin) {
+    const branch = branchWeight(g);
     shoulder
       .copy(g.point)
-      .addScaledVector(g.forward, branch ? -0.082 : 0.065)
-      .addScaledVector(g.right, side * (branch ? 0.138 : 0.166))
-      .addScaledVector(g.normal, branch ? 0.106 : 0.195);
+      .addScaledVector(g.forward, lerp(0.065, -0.082, branch))
+      .addScaledVector(g.right, side * lerp(0.166, 0.138, branch))
+      .addScaledVector(g.normal, lerp(0.195, 0.106, branch));
     arm.subVectors(hand.position, shoulder);
     const length = arm.length();
     arm.normalize();
@@ -328,16 +334,40 @@ function createArm(geometry, fingers, rig, root) {
     pole
       .copy(g.right)
       .multiplyScalar(side)
-      .addScaledVector(g.forward, branch ? -0.28 : -0.58)
-      .addScaledVector(g.normal, branch ? -0.19 : 0.38);
+      .addScaledVector(g.forward, lerp(-0.58, -0.28, branch))
+      .addScaledVector(g.normal, lerp(0.38, -0.19, branch));
     pole.addScaledVector(arm, -arm.dot(pole)).normalize();
     const bend = clamp(sqrt(max(0, 0.27 * 0.27 - 0.25 * length * length)), 0.068, 0.196);
     elbow.lerpVectors(shoulder, hand.position, 0.5).addScaledVector(pole, bend);
     inside
       .copy(g.point)
-      .addScaledVector(g.forward, branch ? -0.21 : -0.11)
-      .addScaledVector(g.normal, branch ? 0.12 : 0.16)
+      .addScaledVector(g.forward, lerp(-0.11, -0.21, branch))
+      .addScaledVector(g.normal, lerp(0.16, 0.12, branch))
       .addScaledVector(g.right, side * 0.057);
+    // Tuck the shoulders below the chin when looking back or down.
+    // Keep the wrist on its hold, flaring the elbow for overhead grips
+    // and drawing it in for sideways glances so it clears the lens.
+    if (camera) {
+      const clearance = max(chin.distanceToPoint(shoulder), chin.distanceToPoint(inside)) + 0.084;
+      if (clearance > -0.1) {
+        const weight = smoothstep(clearance, -0.1, 0.1);
+        const facing = mid.setFromMatrixColumn(camera.matrixWorld, 0).dot(g.right);
+        arm.copy(hand.position).applyMatrix4(camera.matrixWorldInverse);
+        const overhead = smoothstep(arm.y, 0, 0.4);
+        const across = 1 - smoothstep(abs(facing), 0.1, 0.58);
+        const spread = side * 0.205 * clamp(facing * 1.63, -1, 1);
+        const x = clamp(spread * (1 + 0.7 * overhead) + 0.58 * arm.x, -0.34, 0.34);
+        mid.set(x, -0.28, -0.145).applyMatrix4(camera.matrixWorld);
+        shoulder.lerp(mid, weight);
+        mid.set(x * 0.85, -0.37, -0.075).applyMatrix4(camera.matrixWorld);
+        inside.lerp(mid, weight);
+        mid
+          .set(x * 1.31 + spread * 0.45 * overhead, -0.15 - 0.08 * across, -0.245 + 0.1 * across)
+          .lerp(arm, 0.44)
+          .applyMatrix4(camera.matrixWorld);
+        elbow.lerp(mid, weight * 0.85);
+      }
+    }
     elbow.applyMatrix4(inverse);
     shoulder.applyMatrix4(inverse);
     inside.applyMatrix4(inverse);
@@ -354,18 +384,23 @@ function createArm(geometry, fingers, rig, root) {
   return h;
 }
 
-export function createGrip(geometry, fingers, makeRig, body) {
+// A trunk and a narrow limb need different grip widths during a transfer.
+function reachAhead(g) {
+  // Leave room for the longest claw before the cut end of a branch.
+  return lerp(0.407, min(0.433, (g.ahead ?? Infinity) - 0.145 - 0.037), branchWeight(g));
+}
+
+function gripWidth(g) {
+  return lerp(clamp(g.radius * 0.54, 0.135, 0.383), clamp(g.radius * 0.51, 0.063, 0.193), branchWeight(g));
+}
+
+export function createGrip(geometry, fingers, makeRig) {
   const root = new T.Group();
   root.name = 'Climbing squirrel';
   root.visible = false;
-  const shoulders = new T.Mesh(body, makeRig(1).material);
-  const pivot = new Vector3(0, -0.655, 0.032),
-    offset = V();
-  shoulders.name = 'Shoulders';
-  root.add(shoulders);
+  const chin = new T.Plane();
   const arms = [-1, 1].map((side) => createArm(geometry, fingers, makeRig(side), root));
-  const basis = new Matrix4(),
-    sky = V(),
+  const sky = V(),
     previous = V(),
     delta = V(),
     lastForward = V(),
@@ -388,14 +423,10 @@ export function createGrip(geometry, fingers, makeRig, body) {
       swinging = null;
       return;
     }
-    const branch = g.kind === 'branch';
-    // Leave room for the longest claw before the cut end of a branch.
-    const limit = (g.ahead ?? Infinity) - 0.145;
-    const a = branch ? min(0.433, limit - 0.037) : 0.407;
-    const b = branch ? clamp(0.51 * g.radius, 0.063, 0.193) : clamp(g.radius * 0.54, 0.135, 0.383);
     const dt = max(0, s.dt);
     delta.subVectors(g.point, previous);
     const reset =
+      g.transfer ||
       restart ||
       active !== g.id ||
       kind !== g.kind ||
@@ -409,8 +440,14 @@ export function createGrip(geometry, fingers, makeRig, body) {
       swinging = null;
       next = 1;
       speedA = speedB = 0;
-      for (const h of arms) h.place(g, a + h.side * 0.037, b * h.side);
+      for (const h of arms) {
+        const hold = g.hand?.(h.side) || g;
+        h.place(hold, reachAhead(hold) + h.side * 0.037, gripWidth(hold) * h.side, g.lift?.(h.side));
+      }
     } else {
+      const limit = (g.ahead ?? Infinity) - 0.145;
+      const a = reachAhead(g),
+        b = gripWidth(g);
       // Only progression on the surface drives the step. Camera turns, roll,
       // bob and free look cannot tug a planted hand loose.
       const da = delta.dot(g.forward),
@@ -472,31 +509,25 @@ export function createGrip(geometry, fingers, makeRig, body) {
     lastNormal.copy(g.normal);
     lastRadius = g.radius;
     sky.set(0, 1, 0);
-    if (s.camera) sky.transformDirection(s.camera.matrixWorldInverse);
-    shoulders.position
-      .copy(g.point)
-      .addScaledVector(g.forward, branch ? -0.118 : 0.048)
-      .addScaledVector(g.normal, branch ? 0.102 : 0.153);
-    orient(shoulders.quaternion, g, basis);
-    shoulders.scale.set(branch ? 0.88 : 1, 1, branch ? 0.62 : 1);
-    const tail = shoulders.material.uniforms.bones.value[1];
-    const balance = clamp(speedB * 0.105, -0.38, 0.38);
-    const flick = s.reducedMotion ? 0 : 0.053 * sin(s.time * 3.1);
-    tail.makeRotationZ(-0.325 - balance + flick).scale(offset.set(1, 1, branch ? 0.16 : 1));
-    tail.setPosition(offset.copy(pivot).applyMatrix4(tail).negate().add(pivot));
-    light(shoulders.material, s, sky);
+    if (s.camera) {
+      sky.transformDirection(s.camera.matrixWorldInverse);
+      // Reconstruct the lower edge of the view in world space. This
+      // follows the actual FOV and roll including on inverted branches.
+      const m = s.camera.projectionMatrix.elements;
+      const n = chin.normal.set(0, m[5], m[9] - 1).transformDirection(s.camera.matrixWorld);
+      chin.constant = -n.dot(s.camera.position);
+    }
     for (const h of arms) {
       h.hand.visible = !(offering && h.side > 0);
-      h.follow(g);
+      h.follow(g, s.camera, chin);
       light(h.hand.material, s, sky);
     }
   }
   function dispose() {
     root.removeFromParent();
-    shoulders.geometry.dispose();
     root.traverse((mesh) => {
       if (!mesh.isMesh) return;
-      if (mesh.geometry !== geometry && mesh !== shoulders) mesh.geometry.dispose();
+      if (mesh.geometry !== geometry) mesh.geometry.dispose();
       mesh.material.dispose();
     });
     root.clear();

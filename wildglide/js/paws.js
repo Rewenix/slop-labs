@@ -434,120 +434,6 @@ function membrane(compact) {
   return mesh.finish();
 }
 
-// Neck, folded flanks and the flattened brush glimpsed in a steep look down.
-// Model in metres, with a second skin joint for the tail's counterbalance.
-function back(compact) {
-  const mesh = compact ? buffers(7000, 3400) : buffers(12500, 5800);
-  const random = randomSource(15365),
-    n = compact ? 18 : 28;
-  // Forward distance from the shoulders, width, thickness, outward offset.
-  const profile = [
-    [0.158, 0.004, 0.004, 0],
-    [0.143, 0.082, 0.046, 0.001],
-    [0.107, 0.145, 0.088, 0.008],
-    [0.064, 0.186, 0.114, 0.014],
-    [0.017, 0.204, 0.123, 0.012],
-    [-0.066, 0.21, 0.122, 0.01],
-    [-0.14, 0.2, 0.125, 0.006],
-    [-0.22, 0.184, 0.131, 0],
-    [-0.31, 0.188, 0.139, -0.004],
-    [-0.39, 0.206, 0.143, -0.003],
-    [-0.47, 0.212, 0.14, 0.006],
-    [-0.55, 0.18, 0.12, 0.011],
-    [-0.615, 0.128, 0.088, 0.022],
-    [-0.654, 0.07, 0.057, 0.032],
-    [-0.7, 0.052, 0.045, 0.041],
-    [-0.77, 0.066, 0.052, 0.053],
-    [-0.86, 0.084, 0.061, 0.082],
-    [-0.96, 0.102, 0.069, 0.132],
-    [-1.06, 0.113, 0.072, 0.2],
-    [-1.16, 0.119, 0.076, 0.279],
-    [-1.25, 0.115, 0.076, 0.366],
-    [-1.335, 0.106, 0.066, 0.457],
-    [-1.399, 0.084, 0.052, 0.53],
-    [-1.44, 0.048, 0.03, 0.572],
-    [-1.452, 0.005, 0.006, 0.589],
-  ];
-  const cream = new Color(0xe4c79d),
-    dark = new Color(0x392c27),
-    brindle = new Color(0x846355);
-  const rings = profile.map(([y, w, d, z]) => {
-    const tail = smoothstep(-y, 0.61, 0.8);
-    const skin = [0, 1, tail];
-    return Array.from({ length: n + 1 }, (_, i) => {
-      const u = i / n,
-        angle = tau * u,
-        flank = cos(angle);
-      // Tucked haunches broaden the flank just above the base of the tail.
-      const hip = smoothstep(-y, 0.19, 0.38) * (1 - smoothstep(-y, 0.45, 0.64));
-      const outer = smoothstep(abs(sin(angle)), 0.58, 0.91);
-      const x = w * sin(angle) * (1 + 0.56 * hip * outer + 0.44 * tail);
-      const p = new Vector3(
-        x,
-        y + 0.046 * hip * outer,
-        z + d * flank * (1 + 0.35 * tail) - 0.048 * hip * outer
-      );
-      const edge = flank + 0.045 * sin(37 * y + 12 * angle);
-      const color = new Color(0x8c6448).lerp(brindle, smoothstep(edge, 0.45, 1));
-      const stripe = 1 - smoothstep(abs(edge - 0.51), 0.04, 0.34);
-      color.lerp(dark, 0.64 * stripe).lerp(cream, 0.83 * (1 - smoothstep(edge, 0.04, 0.47)));
-      color.lerp(dark, tail * (0.24 + 0.55 * smoothstep(-y, 1.19, 1.35)));
-      color.multiplyScalar(
-        1 -
-          0.48 * hip * (1 - smoothstep(abs(outer - 0.46), 0, 0.41)) -
-          0.21 * smoothstep(flank, 0.86, 1) +
-          0.09 * sin(8 * angle + sin(12 * y))
-      );
-      const v = -y * 5.6;
-      return { p, color, skin, u: u * 5.7, v, tail };
-    });
-  });
-  const dir = new Vector3(),
-    across = new Vector3(),
-    normal = new Vector3(),
-    pt = new Vector3();
-  const color = new Color();
-  for (let i = 0; i < rings.length; i++)
-    for (let j = 0; j <= n; j++) {
-      const ring = rings[i],
-        a = ring[j];
-      dir.subVectors(rings[min(rings.length - 1, i + 1)][j].p, rings[max(i - 1, 0)][j].p).normalize();
-      across.subVectors(ring[(j + 1) % n].p, ring[(j + n - 1) % n].p).normalize();
-      normal.crossVectors(dir, across).normalize();
-      a.id = mesh.vertex(a.p, normal, a.u, a.v, a.color, a.skin, 0, dir);
-      if (!i || !j) continue;
-      const b = rings[i - 1][j],
-        c = ring[j - 1],
-        d = rings[i - 1][j - 1];
-      mesh.triangle(a.id, b.id, c.id);
-      mesh.triangle(b.id, d.id, c.id);
-      // Down lies flat at the neck and fans into long guard hairs on the brush.
-      const count = Math.floor((compact ? 5.8 : 7.6) * (0.58 + 0.42 * max(0, normal.z)) + random());
-      for (let k = 0; k < count; k++) {
-        const s = random(),
-          t = random();
-        pt.lerpVectors(a.p, b.p, s).lerp(across.lerpVectors(c.p, d.p, s), t);
-        dir
-          .subVectors(a.p, b.p)
-          .normalize()
-          .addScaledVector(normal, 0.18 + random() * 0.27);
-        dir.x += 0.22 * (random() - 0.5);
-        const width = (0.00039 + random() * 0.00058) * (compact ? 1.32 : 1);
-        const length = (0.026 + a.tail * 0.072) * (0.51 + random() * 0.68);
-        color.copy(a.color).multiplyScalar(0.58 + 0.8 * random());
-        if (random() < 0.15) color.lerp(cream, 0.12);
-        const u = lerp(a.u, c.u, t),
-          v = lerp(a.v, b.v, s);
-        const id = mesh.vertex(pt, normal, u, v, color, a.skin, 0, dir, -width);
-        mesh.vertex(pt, normal, u, v, color, a.skin, 0, dir, width);
-        pt.addScaledVector(dir, length);
-        mesh.vertex(pt, normal, u, v + 0.16, color.multiplyScalar(1.15), a.skin, 0, dir);
-        mesh.triangle(id, id + 1, id + 2);
-      }
-    }
-  return mesh.finish();
-}
-
 const vertexShader = `
   uniform mat4 bones[${boneCount}];
   #ifdef WORLD_GRIP
@@ -573,8 +459,8 @@ const vertexShader = `
     vec3 p = position;
     float width = strand.w;
     #ifdef WORLD_GRIP
-    // The upper arm and shoulder are only visible when the camera turns
-    // back along a branch. In the first-person overlay the elbow is offscreen.
+    // Keep a softly bent elbow between the shoulder below the eyeline
+    // and the planted wrist. The running overlay needs no upper arm.
     float elbowWeight = 1.0 - smoothstep(-7.75,-4.75,p.y);
     float shoulderWeight = 1.0 - smoothstep(-13.0,-10.0,p.y);
     skin += (upperArm-skin)*elbowWeight;
@@ -741,7 +627,7 @@ export function createPaws({ lowDetail = globalThis.matchMedia?.('(pointer: coar
   const geometry = forelimb(lowDetail),
     wing = membrane(lowDetail);
   const arms = [-1, 1].map((side) => limb(side, geometry, wing, coat, scene));
-  const grip = createGrip(geometry, fingers, (side) => makeRig(side, coat, true), back(lowDetail));
+  const grip = createGrip(geometry, fingers, (side) => makeRig(side, coat, true));
   let glide = 0,
     air = 0,
     perch = 0,

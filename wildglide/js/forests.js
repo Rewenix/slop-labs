@@ -1,4 +1,5 @@
 import { TAU, random, lerp, clamp, smooth, flat } from './math.js';
+import { placeAcorns } from './acorns.js';
 
 export const forests = [
   {
@@ -363,6 +364,7 @@ export function makeForest(id) {
     return t;
   }
   const addNut = (p) => nuts.push({ ...p, id: nuts.length, taken: false });
+  const fruit = (branch, u) => addNut({ ...onBranch(branch, u), branch, u });
   const cache = (t, h, a) => {
     const p = trunkAt(t, h);
     const c = {
@@ -386,8 +388,8 @@ export function makeForest(id) {
   const startH = [9.4, 11.3, 10.4][id];
   const opening = growBranch(start, startH, 0, 7.65, 0.69, rng, true);
   const spawn = onBranch(opening, 0.26);
-  addNut(onBranch(opening, 0.51));
-  addNut(onBranch(opening, 0.84));
+  fruit(opening, 0.51);
+  fruit(opening, 0.84);
   // Allow for a running launch and a little upward motion as claws bite.
   cache(target, clamp(spawn.y - target.y - [2.4, 0.48, 1.91][id], 3, 11.0), Math.PI + 0.09);
   cache(start, 1.24, 0);
@@ -455,8 +457,8 @@ export function makeForest(id) {
     }
     if (t.id < 16 || (rng() < 0.35 && dist < 39)) {
       const b = t === start ? t.branches.at(-1) : t.branches[0];
-      addNut(onBranch(b, 0.58));
-      addNut(onBranch(b, 0.85));
+      fruit(b, 0.58);
+      fruit(b, 0.85);
     }
     if ((t.id < 21 || rng() < 0.31) && t !== start) {
       let dir = t === target ? Math.PI + 0.56 : atan2(-t.x, t.z) + rng.r(-0.7, 0.7);
@@ -472,10 +474,12 @@ export function makeForest(id) {
   }
   const [l1, l2] = landmarks;
   if (id === 1) {
-    for (let i = 0; i < 3; i++) addNut({ x: l2.x - 0.55, y: l2.y + 0.35, z: l2.z + 2.6 + i * 1.6 });
-    for (let i = 0; i < 3; i++) addNut({ x: l1.x + 2.56, y: l1.y + 11.26, z: l1.z - 1.6 + i * 1.55 });
+    for (let i = 0; i < 3; i++)
+      addNut({ x: l2.x - 0.55, y: l2.y + 0.35, z: l2.z + 2.6 + i * 1.6, deck: true });
+    for (let i = 0; i < 3; i++)
+      addNut({ x: l1.x + 2.56, y: l1.y + 11.26, z: l1.z - 1.6 + i * 1.55, deck: true });
   } else if (id === 2) {
-    for (let i = -1; i <= 1; i++) addNut({ x: l2.x + i * 1.5, y: 1.15, z: l2.z });
+    for (let i = -1; i <= 1; i++) addNut({ x: l2.x + i * 1.5, y: 1.15, z: l2.z, deck: true });
   } else {
     for (let i = 0; i < 3; i++) {
       const x = -9.4 + 1.31 * i,
@@ -513,5 +517,7 @@ export function makeForest(id) {
     });
     if (rocks.length > 193) break;
   }
-  return { map, ...land, busy, spawn, opening, trees, nuts, caches, branches, rocks };
+  const forest = { map, ...land, busy, spawn, opening, trees, nuts, caches, branches, rocks };
+  placeAcorns(forest, branchAt);
+  return forest;
 }

@@ -131,7 +131,7 @@ export class ForestView {
     await tick();
     this.water = weather(scene, w, this.m, textures, low);
     this.breeze = breeze(w, scene, this.m, textures, low);
-    this.food = forage(w, scene, this.paws.scene);
+    this.food = forage(w, scene, this.paws.scene, low);
     scene.traverse((o) => {
       if (o.castShadow && o.material?.map && !o.material.alphaTest) o.onBeforeShadow = opaqueDepth;
       // Small near-camera details are sub-pixel in the lake reflection.

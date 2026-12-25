@@ -108,14 +108,25 @@ async function play(browser, mobile) {
     await drive.forward();
     await page.waitForFunction(() => {
       const action = document.querySelector('#touchHide');
-      return !action.hidden && action.textContent.includes('Perch');
+      return !action.hidden && action.textContent.includes('Fork');
     });
     await drive.stop();
     await drive.action();
-    await page.waitForFunction(() => document.querySelector('#jumpLabel').textContent === 'Jump');
+    await page.waitForFunction(() => {
+      const state = document.querySelector('#readout span').textContent;
+      return !document.querySelector('#touchGrip').hidden && (state === 'Hanging' || state === 'Gripping');
+    });
+    assert.equal(await page.locator('#jumpLabel').textContent(), 'Leap');
     await drive.forward();
     await pair();
     await drive.stop();
+    await drive.grip();
+    await stance('Grip');
+    assert.equal(await page.locator('#jumpLabel').textContent(), 'Jump');
+    console.log(
+      'Forked from the trunk, collected both acorns while gripping and stood up on',
+      mobile ? 'landscape touch' : 'desktop'
+    );
     await drive.pause();
     await mode('paused');
     await select('#paused [data-action="resume"]');

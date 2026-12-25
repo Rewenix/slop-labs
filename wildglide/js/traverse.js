@@ -1,9 +1,19 @@
 import { Detour } from './detour.js';
 import { forkPath, forkPose } from './forks.js';
-import { Vector3 } from '../vendor/three.module.min.js';
+import { Vector3, Quaternion, Euler } from '../vendor/three.module.min.js';
 import { clamp, lerp, damp, smooth, wrap, flat } from './math.js';
 import { trunkAt } from './forests.js';
-import { arcAt, lengthOf, tipLimit, branchFrame, nearestArc, around, woodIndex, stepHeight } from './wood.js';
+import {
+  arcAt,
+  lengthOf,
+  tipLimit,
+  branchFrame,
+  nearestArc,
+  around,
+  woodIndex,
+  stepHeight,
+  surfaceRotation,
+} from './wood.js';
 
 const { abs, atan2, asin, cos, sin, hypot, min, max, sign, PI } = Math;
 const WORLD_UP = new Vector3(0, 1, 0);
@@ -17,9 +27,10 @@ const from = (p) => new Vector3(p.x, p.y, p.z);
 const eye = (p) => from(p).addScaledVector(WORLD_UP, 0.52);
 const bearing = (p, q) => atan2(q.x - p.x, p.z - q.z);
 
-export function gripAction(p, limb) {
+export function gripAction(p, limb, atCache = false) {
   if (p.mount) return '';
-  if (p.mode === 'branch' || (p.mode === 'climb' && limb)) return 'Grip';
+  if (p.mode === 'branch') return 'Grip';
+  if (p.mode === 'climb' && limb) return atCache ? 'Fork' : 'Walk';
   if (p.mode === 'cling') {
     if (p.returning) return 'Stop';
     return abs(wrap(p.orbit)) < upper ? 'Walk' : 'Top';
@@ -28,6 +39,7 @@ export function gripAction(p, limb) {
 }
 
 export function cameraPoint(p) {
+  if (p.mount?.eye) return p.mount.eye.clone();
   if (p.mode === 'cling') return from(p).addScaledVector(p.frame.normal, neck);
   const pos = eye(p);
   pos.y = p.smoothY;
@@ -86,12 +98,32 @@ export class Traverse {
 
   look(dx, dy) {
     const p = this.p;
+    if (p.mount?.cling) {
+      const m = p.mount;
+      m.pan += dx;
+      m.tilt = clamp(m.tilt + dy, -1.23, 1.49);
+      this.aimAlong(m);
+      return;
+    }
     p.lookYaw = wrap(p.lookYaw + dx);
     p.lookPitch = clamp(p.lookPitch + dy, -1.47, 1.49);
     orient(p);
   }
 
-  toggle(reach) {
+  // Turn the head as the claws cross the junction. Interpolate the complete
+  // orientation so a transfer underneath rolls continuously through 180°.
+  // Free look is relative to that moving frame, even during the transfer.
+  aimAlong(m) {
+    const p = this.p;
+    const rot = m.startView.clone().slerp(m.endView, m.fraction);
+    rot.multiply(new Quaternion().setFromEuler(new Euler(m.tilt - 0.24 * m.fraction, -m.pan, 0, 'YXZ')));
+    const a = new Euler().setFromQuaternion(rot, 'YXZ');
+    p.yaw += wrap(-a.y - p.yaw);
+    p.pitch = a.x;
+    p.roll = a.z;
+  }
+
+  toggle(reach, atCache = false) {
     const p = this.p;
     if (p.mount) return;
     if (p.mode === 'branch') {
@@ -116,7 +148,7 @@ export class Traverse {
       }
     } else if (p.mode === 'climb') {
       const limb = reach || this.move.nearbyLimb();
-      if (limb && !this.mount(limb, true)) this.move.emit('blocked');
+      if (limb && !this.mount(limb, atCache)) this.move.emit('blocked');
     }
   }
 
@@ -128,17 +160,27 @@ export class Traverse {
       t = p.tree;
     const start = from(p),
       torso = from(p).addScaledVector(WORLD_UP, 0.31);
-    const s0 = nearestArc(b, torso),
-      s1 = arcAt(b, u);
+    // Take the nearest clear handhold just beyond the shoulder. The
+    // upright shortcut needs the wider foothold farther along the branch.
+    const minS = rootLimit(b),
+      maxS = tipLimit(b),
+      s0 = nearestArc(b, torso),
+      walkAt = arcAt(b, u),
+      s1 = cling ? clamp(s0 + 0.225, minS, maxS) : walkAt;
     const f0 = branchFrame(b, s0),
       dir = torso.clone().sub(f0.center);
     const a0 = around(f0, dir.x, dir.y, dir.z);
     const d0 = dir.length();
     const offset = dir.sub(branchFrame(b, s0, a0).normal.multiplyScalar(d0));
-    const minS = rootLimit(b);
-    for (const delta of [0, 0.16, -0.16, 0.33, -0.33, 0.5, 0.68, 0.85]) {
-      const along = clamp(s1 + delta, minS, tipLimit(b));
-      for (const angle of cling ? [a0, a0 + 0.29, a0 - 0.29, a0 + 0.61, a0 - 0.61] : [0]) {
+    const angles = cling ? [a0, a0 + 0.29, a0 - 0.29, a0 + 0.61, a0 - 0.61, a0 + 0.9, a0 - 0.9] : [0];
+    const offsets = [0, 0.16, -0.16, 0.33, -0.33, 0.5, 0.68, 0.85, 1.08, 1.37, 1.7];
+    const holds = new Set(offsets.map((ds) => clamp(s1 + ds, minS, maxS)));
+    holds
+      .add(clamp(s0, minS, maxS))
+      .add(minS)
+      .add(clamp(walkAt, minS, maxS));
+    for (const along of holds) {
+      for (const angle of angles) {
         const f1 = branchFrame(b, along, angle);
         if (!this.validFrame(b, f1)) continue;
         const dest = cling
@@ -198,8 +240,23 @@ export class Traverse {
           slope: clamp(slope - 0.238, -0.43, 0.17),
           autoLook: true,
           elapsed: 0,
+          fraction: 0,
           duration: 0.32 + 0.086 * abs(aim) + 0.083 * length,
         };
+        if (cling) {
+          const m = p.mount;
+          m.startH = p.h;
+          m.startTheta = p.theta;
+          m.lead = (f1.point.x - start.x) * cos(p.theta) + (f1.point.z - start.z) * sin(p.theta) > 0 ? -1 : 1;
+          m.startView = new Quaternion().setFromEuler(new Euler(p.pitch, -p.yaw, p.roll, 'YXZ'));
+          m.endView = surfaceRotation(f1);
+          m.duration = max(m.duration, 0.22 + 0.157 * m.startView.angleTo(m.endView) + 0.067 * length);
+          m.pan = m.tilt = 0;
+          m.eye = eye(start);
+          m.offset = foot(f1)
+            .addScaledVector(f1.normal, neck)
+            .sub(eye(path.at(-1).point));
+        }
         p.orbitSpeed = p.climbSpeed = p.assist = 0;
         this.move.emit('perch');
         return true;
@@ -213,6 +270,7 @@ export class Traverse {
       m = p.mount;
     m.elapsed += dt;
     const u = smooth(0, m.duration, m.elapsed);
+    m.fraction = u;
     if (m.fork) {
       if (m.autoLook) {
         p.lookYaw = m.yaw * (1 - u);
@@ -248,7 +306,13 @@ export class Traverse {
     p.theta = bearing(tr, p);
     p.vy = (p.y - prev) / dt;
     p.bank = damp(p.bank, 0, 9, dt);
-    if (m.autoLook) {
+    if (m.cling) {
+      // Lower the head from its trunk position to the branch surface while
+      // there is still forward motion, without a second drop on arrival.
+      m.eye.copy(eye(q)).addScaledVector(m.offset, u);
+      this.wood.clearEye(m.eye);
+      this.aimAlong(m);
+    } else if (m.autoLook) {
       p.yaw = m.yaw + m.aim * u;
       p.pitch = lerp(m.pitch, m.slope, u);
     }

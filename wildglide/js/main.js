@@ -110,14 +110,14 @@ async function fullscreen() {
 function guide() {
   const touch = controls.touch;
   $('guideMove').innerHTML = touch
-    ? 'Move with the <strong>left stick</strong> and drag to look. Run into a trunk to climb. Tap <strong>Grip</strong> and push sideways to swing under a branch. Tap <strong>Fork</strong> to switch branches, <strong>Top</strong> or <strong>Walk</strong> to stand.'
-    : 'Move with <strong>WASD</strong>, sprint with Shift and look with the mouse or arrows. Run into a trunk to climb. Press <strong>E</strong> to take a branch or fork and <strong>C</strong> to grip or walk. Crawl with <strong>W/S</strong> and circle underneath with <strong>A/D</strong>.';
+    ? 'Move with the <strong>left stick</strong>, drag to look. Run into a trunk to climb. Tap <strong>Fork</strong> to crawl onto a branch. Tap <strong>Grip</strong> while walking. Push sideways to circle under it, <strong>Top</strong> or <strong>Walk</strong> to stand.'
+    : 'Move with <strong>WASD</strong>, sprint with Shift and look with the mouse or arrows. Run into a trunk to climb. Press <strong>E</strong> to grip a branch or follow a fork. Crawl with <strong>W/S</strong> and circle underneath with <strong>A/D</strong>. Press <strong>C</strong> to walk or grip.';
   $('guideJump').innerHTML = touch
     ? 'Tap <strong>Jump</strong> to leap. Hold and drag the button to glide and steer. Push forward to dive, pull back to slow down.'
     : 'Tap <strong>Space</strong> to leap. Hold it to glide. Look to steer, bank with <strong>A/D</strong>, dive with <strong>W</strong> or slow down with <strong>S</strong>.';
   $('guideHide').innerHTML = touch
-    ? 'Move over acorns to carry up to three. Find a marked hollow and tap <strong>Hide</strong>. Tap the <strong>eye</strong> to scout.'
-    : 'Run over acorns to carry up to three. Press <strong>E</strong> beside a marked hollow to hide them. Use <strong>F</strong> to scout.';
+    ? 'Pass close to hanging or fallen acorns. Carry up to three. Tap <strong>Hide</strong> by a hollow. Tap the <strong>eye</strong> to scout.'
+    : 'Pass close to hanging or fallen acorns to carry up to three. Press <strong>E</strong> by a hollow to hide them. Use <strong>F</strong> to scout.';
 }
 function openSheet(id, title) {
   sheet = id;
