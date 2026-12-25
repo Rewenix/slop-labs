@@ -11,6 +11,26 @@ const text = (el, value) => {
   if (el.textContent !== value) el.textContent = value;
 };
 const cacheAxis = () => new T.Vector3();
+// Keep a marker's bearing and find the nearest free vertical slot. A
+// secondary scout icon should disappear before it obscures a control.
+export function markerY(x, y, rx, ry, height, occupied, priority) {
+  const fits = (cy) =>
+    !occupied.some((b) => x + rx > b.left && x - rx < b.right && cy + ry > b.top && cy - ry < b.bottom);
+  if (fits(y)) return y;
+  if (!priority) return null;
+  let best = y,
+    distance = Infinity;
+  for (const box of occupied) {
+    if (x + rx <= box.left || x - rx >= box.right) continue;
+    for (const next of [box.top - ry - 2, box.bottom + ry + 2]) {
+      if (next < ry || next > height - ry || abs(next - y) >= distance || !fits(next)) continue;
+      best = next;
+      distance = abs(next - y);
+    }
+  }
+  return best;
+}
+
 function setIcon(button, id, label) {
   const i = button.querySelector('i');
   if (i.dataset.icon !== id) {
@@ -76,20 +96,18 @@ class Marker {
     if (corner) py = max(py, px < width * 0.5 ? (cramped ? 112 : 145) : cramped ? 73 : 93);
     if (mobile && corner) py = min(py, height * 0.57);
     if (!priority && py > height - (cramped ? 74 : 112)) return false;
-    const hit = used.some(
-      (mark) => abs(mark.px - px) < (cramped ? 62 : 87) && abs(mark.py - py) < (cramped ? 37 : 52)
-    );
-    if (hit && !priority) return false;
-    if (hit) py += py > height * 0.51 ? -48 : 48;
-    this.px = px;
-    this.py = py;
+    const showName = priority && !threat && (d > 2 || edge);
+    const rx = showName ? (cramped ? 47 : 58) : 26;
+    const ry = edge ? (cramped ? 28 : 35) : 23;
+    py = markerY(px, py, rx, ry, height, used, priority);
+    if (py === null) return false;
+    used.push({ left: px - rx, right: px + rx, top: py - ry, bottom: py + ry });
     this.node.hidden = false;
     const iconName = hollow ? 'stash' : type;
     if (this.type !== type) {
       this.type = type;
       this.glyph.innerHTML = icon(iconName);
     }
-    const showName = priority && !threat && (d > 2 || edge);
     const mode =
       'marker ' + type + (edge ? ' edge' : '') + (showName ? ' label' : '') + (priority ? '' : ' dim');
     if (this.node.className !== mode) this.node.className = mode;
@@ -114,9 +132,15 @@ export class Hud {
     this.notice = 0;
     this.previousTip = '';
     this.used = [];
+    this.panels = Array.from(
+      document.querySelectorAll(
+        '#corners > *, #readout, #tip, #keys, #danger, #feedback, #stick, .touch-action'
+      )
+    );
   }
   reset(run) {
     this.g = run;
+    this.layoutKey = '';
     this.notice = 0;
     this.previousTip = '';
     this.didClimb = false;
@@ -264,6 +288,34 @@ export class Hud {
     if (!this.didScan && g.time > 10 && g.time < 18) return scout + ' Scout acorns and hollows';
     return '';
   }
+  // Measure the actual touch targets including safe-area insets. Avoid
+  // reading layout during a steady climb or a free look around a limb.
+  reserved(width, height) {
+    const notice = this.notice > -0.3;
+    const key = [
+      width,
+      height,
+      this.controls.touch,
+      $('hud').hidden,
+      this.previousTip,
+      $('touchGrip').hidden,
+      $('touchHide').hidden,
+      $('stick').style.translate,
+      $('readout').hidden ? '' : $('readout').querySelector('span').textContent,
+      $('danger').hidden ? '' : $('danger').textContent,
+      notice ? $('feedback').textContent : '',
+    ].join('|');
+    if (key !== this.layoutKey) {
+      this.layoutKey = key;
+      this.bounds = [];
+      for (const el of this.panels) {
+        if (el.hidden || (el.id === 'feedback' && !notice)) continue;
+        const box = el.getBoundingClientRect();
+        if (box.width && box.height) this.bounds.push(box);
+      }
+    }
+    return this.bounds;
+  }
   markers(cam) {
     const width = innerWidth,
       height = innerHeight,
@@ -271,12 +323,12 @@ export class Hud {
       p = g.p;
     let j = 0;
     this.used.length = 0;
+    this.used.push(...this.reserved(width, height));
     const mobile = this.controls.touch;
     const add = (target, type, priority = true) => {
       if (!target || j >= this.list.length) return;
       const node = this.list[j];
       if (node.show(target, cam, p, type, priority, width, height, mobile, this.used)) {
-        this.used.push(node);
         j++;
         return true;
       }
