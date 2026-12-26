@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1302" height="600" viewBox="0 0 1302 600">
+<defs>
+  <radialGradient id="ground"><stop stop-color="#d6c39f"/><stop offset="1" stop-color="#c6b28b"/></radialGradient>
+  <radialGradient id="shell" cx=".4" cy=".24"><stop stop-color="#c47751"/><stop offset=".65" stop-color="#a4452c"/><stop offset="1" stop-color="#622e20"/></radialGradient>
+  <linearGradient id="leg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#b45b36"/><stop offset=".6" stop-color="#a34a2c"/><stop offset="1" stop-color="#d9bc96"/></linearGradient>
+  <filter id="shadow"><feGaussianBlur stdDeviation="13"/></filter>
+  <pattern id="grain" width="17" height="19" patternUnits="userSpaceOnUse"><circle cx="3" cy="5" r=".8" fill="#ebbd82" opacity=".4"/><circle cx="11" cy="13" r="1.1" fill="#521f14" opacity=".25"/><circle cx="15" cy="4" r=".5" fill="#efc7a2" opacity=".4"/></pattern>
+</defs>
+<rect width="1302" height="600" fill="#f3f1e9"/>
+<path d="M52 77H1250" stroke="#d7dccf"/>
+<text x="52" y="49" font-family="Arial,sans-serif" font-size="13" letter-spacing="3" font-weight="bold" fill="#283c37">← SLOP LABS</text>
+<text x="1020" y="49" font-family="Arial,sans-serif" font-size="11" letter-spacing="1" fill="#687565">gpt-6.1-sol</text>
+<text x="53" y="157" font-family="Arial,sans-serif" font-size="9" letter-spacing="2" fill="#a64f35">● LIVE SPECIMEN / 001</text>
+<text x="50" y="236" font-family="Georgia,serif" font-size="69" letter-spacing="-3" fill="#283c37">Meet the</text>
+<text x="50" y="307" font-family="Georgia,serif" font-size="69" letter-spacing="-3" font-style="italic" fill="#a14d34">red rock.</text>
+<text x="53" y="346" font-family="Georgia,serif" font-size="16" font-style="italic" fill="#74806f">Cancer productus</text>
+<text x="53" y="405" font-family="Arial,sans-serif" font-size="12" fill="#7b8575">Armored for the tides.</text><text x="53" y="428" font-family="Arial,sans-serif" font-size="12" fill="#7b8575">Curious by nature.</text>
+<ellipse cx="838" cy="424" rx="330" ry="117" fill="#b2ab96" opacity=".23" filter="url(#shadow)"/>
+<ellipse cx="838" cy="396" rx="333" ry="124" fill="url(#ground)"/>
+<ellipse cx="842" cy="397" rx="130" ry="47" fill="#4c2b1d" opacity=".22" filter="url(#shadow)"/>
+<g stroke="#6e3421" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none">
+<path d="m762 322-95-34-69 27-43 50m214-20-98-10-78 27-40 50m222-45-83 20-67 44-31 45m203-76-63 35-39 49-10 42M910 322l95-34 69 27 43 50m-214-20 98-10 78 27 40 50m-222-45 83 20 67 44 31 45m-203-76 63 35 39 49 10 42"/>
+</g>
+<g stroke="url(#leg)" stroke-width="18" stroke-linejoin="round" stroke-linecap="round" fill="none">
+<path d="m762 322-95-34-69 27-36 41m207-11-98-10-78 27-32 41m214-36-83 20-67 44-25 37m197-68-63 35-39 49-9 34M910 322l95-34 69 27 36 41m-207-11 98-10 78 27 32 41m-214-36 83 20 67 44 25 37m-197-68 63 35 39 49 9 34"/>
+</g>
+<path d="m761 328-55 48-5 38m211-86 55 48 5 38" fill="none" stroke="#6f3524" stroke-width="35" stroke-linejoin="round"/>
+<path d="m761 324-55 48-5 38m211-86 55 48 5 38" fill="none" stroke="url(#leg)" stroke-width="27" stroke-linejoin="round"/>
+<path d="m738 323 3-27 17-11 4-24 25-2 12-18 25 4 17-12 21 13 27-4 12 20 24 1 4 24 17 13 3 26-18 28-28 15-44 10-46-10-30-14Z" fill="#7e3925" stroke="#71321f" stroke-width="7"/>
+<ellipse cx="840" cy="309" rx="100" ry="62" fill="url(#shell)"/>
+<ellipse cx="840" cy="309" rx="100" ry="62" fill="url(#grain)"/>
+<path d="m802 284 24 8 14-9 16 9 23-8m-89 27 33-7m34 0 34 7m-86 25 18-11m34 0 18 11" fill="none" stroke="#bd7048" stroke-width="3" opacity=".45"/>
+<path d="m807 354-10 10m76-10 10 10" stroke="#c08254" stroke-width="9" stroke-linecap="round"/>
+<ellipse cx="797" cy="366" rx="8" ry="7" fill="#161d17"/><ellipse cx="883" cy="366" rx="8" ry="7" fill="#161d17"/><circle cx="795" cy="364" r="2" fill="#e2d5b6"/><circle cx="881" cy="364" r="2" fill="#e2d5b6"/>
+<g transform="translate(697 424) rotate(15)"><ellipse cx="0" cy="0" rx="25" ry="39" fill="#d5b18a"/><ellipse cx="0" cy="-7" rx="25" ry="32" fill="url(#shell)"/><path d="m-18 20-8 29 10 17 14 6m17-50 13 21-4 16-11 10" stroke="#bd7954" stroke-width="14" fill="none" stroke-linecap="round"/><path d="m-18 60 17 12m16-13-10 10" stroke="#2e241a" stroke-width="10" stroke-linecap="round"/></g>
+<g transform="translate(975 426) rotate(-15)"><ellipse cx="0" cy="0" rx="29" ry="43" fill="#d5b18a"/><ellipse cx="0" cy="-7" rx="29" ry="36" fill="url(#shell)"/><path d="m-21 22-10 29 11 19 16 7m22-53 14 22-5 17-12 10" stroke="#bd7954" stroke-width="16" fill="none" stroke-linecap="round"/><path d="m-20 66 17 11m19-13-12 10" stroke="#2e241a" stroke-width="11" stroke-linecap="round"/></g>
+<g fill="#89917c"><ellipse cx="584" cy="414" rx="17" ry="7"/><ellipse cx="1088" cy="351" rx="14" ry="7"/><ellipse cx="1021" cy="312" rx="21" ry="9"/></g>
+<path d="M52 551H1250" stroke="#d7dccf"/><text x="53" y="579" font-family="Arial,sans-serif" font-size="9" letter-spacing="1.5" fill="#7e8a75">DRAG TO ORBIT · SNAP THE CLAWS · EXPLORE THE ANATOMY</text><text x="1110" y="579" font-family="Georgia,serif" font-size="13" font-style="italic" fill="#7e8a75">The tidepool, in 3D.</text>
+</svg>

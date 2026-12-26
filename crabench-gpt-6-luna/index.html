@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#102a2e">
+  <meta name="description" content="An interactive, procedurally modeled red rock crab in a coastal habitat.">
+  <title>Crab Atlas · gpt-6-luna | Slop Labs</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="experience" id="experience">
+    <div id="viewport" class="viewport" aria-label="Interactive 3D red rock crab"></div>
+    <div class="scene-vignette" aria-hidden="true"></div>
+    <header class="topbar">
+      <a class="back-link" href="../" aria-label="Back to Slop Labs">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 12H5m0 0 6-6m-6 6 6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Slop Labs</span>
+      </a>
+      <span class="header-divider" aria-hidden="true"></span>
+      <span class="header-context">Field Studies</span>
+      <div class="header-right"><span class="live-dot"></span><span>Specimen viewer</span></div>
+    </header>
+    <section class="intro" aria-label="Specimen information">
+      <div class="eyebrow"><span class="eyebrow-line"></span> Crustacean collection <span class="eyebrow-num">/ 01</span></div>
+      <h1>Red rock crab</h1>
+      <div class="latin">Cancer productus</div>
+      <p class="intro-detail"><span class="detail-dot"></span> Pacific rocky intertidal</p>
+    </section>
+    <div id="annotations" class="annotations" aria-label="Anatomy markers" hidden></div>
+    <aside id="anatomy-panel" class="anatomy-panel" hidden aria-live="polite">
+      <button id="close-anatomy" class="panel-close" aria-label="Close anatomy">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <div class="panel-kicker">Anatomy notes</div>
+      <h2 id="anatomy-title">Carapace</h2>
+      <p id="anatomy-description">The broad, hard upper shell protects the crab’s organs.</p>
+      <div id="anatomy-list" class="anatomy-list" aria-label="Select an anatomical feature"></div>
+    </aside>
+    <div class="bottom-ui">
+      <div class="gesture-hint" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M8 11V7a1.5 1.5 0 0 1 3 0v3-5a1.5 1.5 0 0 1 3 0v5-3a1.5 1.5 0 0 1 3 0v4-1a1.5 1.5 0 0 1 3 0v4c0 4-2.7 7-6.5 7h-1c-2.5 0-4-1.3-5.3-3.1L3.7 14a1.6 1.6 0 0 1 2.4-2.1L8 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Drag to orbit <b>·</b> Scroll to zoom</span>
+      </div>
+      <nav class="toolbar" aria-label="Scene controls">
+        <button id="auto-orbit" class="tool-button" type="button" aria-pressed="false" title="Toggle automatic orbit">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10a8 8 0 0 0-13.6-4L4 8m0-4v4h4M4 14a8 8 0 0 0 13.6 4L20 16m0 4v-4h-4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Auto orbit</span>
+        </button>
+        <span class="tool-divider" aria-hidden="true"></span>
+        <button id="anatomy-toggle" class="tool-button" type="button" aria-pressed="false" title="Show anatomy notes">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.65"/><path d="M12 11v5m0-8h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Anatomy</span>
+        </button>
+        <span class="tool-divider" aria-hidden="true"></span>
+        <button id="habitat-toggle" class="tool-button" type="button" aria-pressed="true" title="Switch between habitat and studio">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 9c2.2 0 2.2-2 4.5-2S9.8 9 12 9s2.2-2 4.5-2S18.8 9 21 9M3 14c2.2 0 2.2-2 4.5-2s2.3 2 4.5 2 2.2-2 4.5-2 2.3 2 4.5 2M3 19c2.2 0 2.2-2 4.5-2s2.3 2 4.5 2 2.2-2 4.5-2 2.3 2 4.5 2" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg>
+          <span id="habitat-label">Habitat</span>
+        </button>
+        <span class="tool-divider" aria-hidden="true"></span>
+        <button id="reset-view" class="tool-button icon-button" type="button" aria-label="Reset camera view" title="Reset camera view">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 10V4h6m10 6V4h-6M4 14v6h6m10-6v6h-6" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </nav>
+      <div class="specimen-index"><span>SPECIMEN</span><strong>01 / 01</strong></div>
+    </div>
+    <div id="error-screen" class="error-screen" hidden>
+      <img src="./cover.png" alt="Illustration of the red rock crab in its coastal habitat">
+      <div><h2>3D view unavailable</h2><p>Enable WebGL or try a browser with hardware acceleration to explore the specimen.</p></div>
+    </div>
+    <noscript><div class="noscript">JavaScript is required to explore the 3D crab.</div></noscript>
+  </main>
+  <script type="module" src="./viewer.js"></script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 217 100" role="img" aria-labelledby="title desc">
+  <title id="title">Crab Bench cover</title>
+  <desc id="desc">A graphic red crab silhouette against an inky green studio grid.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0a2022"/><stop offset="1" stop-color="#081216"/></linearGradient>
+    <radialGradient id="glow" cx="50%" cy="47%" r="58%"><stop stop-color="#ec7359" stop-opacity=".2"/><stop offset="1" stop-color="#ec7359" stop-opacity="0"/></radialGradient>
+    <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ff9470"/><stop offset="1" stop-color="#b33e39"/></linearGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+  <rect width="217" height="100" fill="url(#bg)"/>
+  <rect width="217" height="100" fill="url(#glow)"/>
+  <g opacity=".18" stroke="#b8dbcd" stroke-width=".35">
+    <path d="M0 19h217M0 39h217M0 59h217M0 79h217"/>
+    <path d="M27 0v100M57 0v100M87 0v100M117 0v100M147 0v100M177 0v100"/>
+  </g>
+  <ellipse cx="109" cy="78" rx="71" ry="8" fill="#010a0b" opacity=".7" filter="url(#blur)"/>
+  <g stroke="#6e282c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M82 61L57 75L30 81M81 66L55 84L40 91M135 61L160 75L188 81M136 66L162 84L177 91"/>
+    <path d="M75 53L46 58L24 69M142 53L171 58L193 69"/>
+  </g>
+  <g stroke="#e66d55" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M79 57L52 64L28 59M138 57L165 64L189 59"/>
+    <path d="M77 62L50 76L34 83M140 62L167 76L183 83"/>
+  </g>
+  <g fill="url(#shell)" stroke="#8d3035" stroke-width="1.3">
+    <path d="M66 51C68 28 87 15 109 15C131 15 149 28 151 51C146 68 130 74 109 74C88 74 72 68 66 51Z"/>
+    <path d="M36 50C26 41 16 43 12 51C17 58 26 59 38 56Z"/>
+    <path d="M182 50C192 41 202 43 206 51C201 58 192 59 180 56Z"/>
+  </g>
+  <g fill="#f2a078">
+    <circle cx="93" cy="31" r="2"/><circle cx="126" cy="31" r="2"/><circle cx="83" cy="43" r="1.4"/><circle cx="136" cy="43" r="1.4"/>
+  </g>
+  <g fill="#071214" stroke="#ef9775" stroke-width="1.3">
+    <path d="M89 23L88 11M129 23L130 11"/>
+    <circle cx="88" cy="10" r="2.8"/><circle cx="130" cy="10" r="2.8"/>
+  </g>
+  <g fill="none" stroke="#ffb08b" stroke-width="1" opacity=".7"><path d="M104 20Q96 36 96 54M114 20Q122 36 122 54"/></g>
+  <text x="12" y="91" fill="#cfe3d8" font-family="monospace" font-size="3.5" letter-spacing="1.2">CRAB BENCH / GPT-5.6-LUNA</text>
+  <text x="205" y="14" text-anchor="end" fill="#ef795f" font-family="monospace" font-size="3.3" letter-spacing=".7">FIELD 01</text>
+</svg>

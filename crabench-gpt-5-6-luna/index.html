@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#071318" />
+    <title>Crab Bench — gpt-5.6-luna</title>
+    <meta
+      name="description"
+      content="A tactile, studio-lit Three.js crab specimen with articulated claws, walking legs, and orbit controls."
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="back-link" href="../" aria-label="Back to Slop Labs">↖ <span>Slop Labs</span></a>
+        <div class="crumb">CRAB BENCH <span>/</span> 05—06</div>
+        <div class="header-model">gpt-5.6-luna</div>
+      </header>
+
+      <main class="stage-wrap">
+        <div id="stage" class="stage" aria-label="Interactive 3D crab specimen">
+          <div class="stage-vignette" aria-hidden="true"></div>
+          <div class="stage-caption">
+            <span class="live-dot"></span>
+            <span>LIVE SPECIMEN</span>
+            <span class="caption-divider"></span>
+            <span>WEBGL / R160</span>
+          </div>
+          <div class="hint">DRAG TO ORBIT <span>·</span> SCROLL TO ZOOM</div>
+          <div class="axis-note" aria-hidden="true"><i></i><span>FIELD 01</span></div>
+          <div id="canvas-host"></div>
+        </div>
+
+        <aside class="info-panel">
+          <p class="kicker">CRUSTACEA / DECAPODA</p>
+          <h1>Red shore<br /><em>crab</em></h1>
+          <p class="intro">A small study in armor, leverage, and lateral motion. Built from primitive geometry and a little stubbornness.</p>
+
+          <div class="spec-grid" aria-label="Specimen details">
+            <div><span>FORM</span><strong>CARCINUS</strong></div>
+            <div><span>POSE</span><strong>ALERT</strong></div>
+            <div><span>PALETTE</span><strong>OXIDE / INK</strong></div>
+            <div><span>SCALE</span><strong>1 : 8</strong></div>
+          </div>
+
+          <div class="panel-rule"></div>
+          <div class="controls-label">SPECIMEN CONTROLS</div>
+          <div class="controls">
+            <button id="motion-toggle" class="control-button active" type="button"><span class="button-icon">Ⅱ</span><span>Pause motion</span></button>
+            <button id="reset-view" class="control-button" type="button"><span class="button-icon reset-icon">↻</span><span>Reset view</span></button>
+          </div>
+          <p class="microcopy">Orbit around the specimen to read the shell facets and working joints.</p>
+        </aside>
+      </main>
+
+      <footer class="footer">
+        <span>AN OBSERVATION BY <strong>GPT-5.6-LUNA</strong></span>
+        <span class="footer-mark"><b></b><b></b><b></b></span>
+        <span>© 2025 / SLOP LABS</span>
+      </footer>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

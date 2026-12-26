@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ebe8de">
+  <meta name="description" content="Get closer to the brown crab. An interactive, articulated Three.js specimen by gpt-6-astra.">
+  <title>Fieldwork — Brown Crab · gpt-6-astra</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="back" href="../" aria-label="Back to Slop Labs"><span aria-hidden="true">↗</span> Slop Labs</a>
+    <a class="wordmark" href="./" aria-label="Fieldwork home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5v22M5 16h22M8.2 8.2l15.6 15.6M8.2 23.8 23.8 8.2"/><circle cx="16" cy="16" r="8"/></svg>FIELDWORK<span>®</span></a>
+    <span class="edition">A SMALL STUDY OF THE NATURAL WORLD</span>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Interactive three-dimensional brown crab">
+      <div class="stage-heading"><div class="eyebrow"><span class="tiny-cross">+</span> AT THE WATER’S EDGE / 001</div><h1>Small world.<br>Extraordinary detail.</h1></div>
+      <div id="viewport" aria-label="Drag to rotate the crab. Scroll or pinch to zoom." tabindex="0">
+        <noscript><p class="noscript-note">Enable JavaScript to explore the interactive crab.</p></noscript>
+        <div id="loading"><span></span>Preparing your specimen</div>
+        <div id="labels" aria-hidden="true"></div>
+        <div id="webgl-error" hidden><strong>A closer look needs WebGL.</strong><p>Your browser couldn’t start the 3D view. Try enabling hardware acceleration or opening this page in a current browser.</p></div>
+      </div>
+      <div class="scale-marker" aria-hidden="true" title="Approximate scale at the specimen’s centre"><span></span>5 CM</div>
+      <div class="view-caption"><span class="status-dot"></span><span id="scene-caption">LIVE SPECIMEN</span><span class="caption-sep">/</span>DRAG TO EXPLORE</div>
+      <div class="camera-buttons"><button id="zoom-in" class="icon-button" aria-label="Zoom in" title="Zoom in">+</button><button id="zoom-out" class="icon-button" aria-label="Zoom out" title="Zoom out">−</button><button id="reset" class="icon-button reset-button" aria-label="Reset camera" title="Reset view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9a7 7 0 1 1-1 6M5 4v5h5"/></svg></button></div>
+    </section>
+
+    <aside class="specimen">
+      <div class="specimen-top"><span class="eyebrow">A FIELD GUIDE</span><span class="specimen-index">01 / 01</span></div>
+      <div class="taxon">CRUSTACEA · DECAPODA</div>
+      <h2>Brown crab</h2>
+      <p class="latin">Cancer pagurus</p>
+      <p class="intro">An armoured wanderer of the Atlantic shore. Ten limbs, a sculpted shell, and a surprisingly delicate way of moving.</p>
+      <dl class="facts"><div><dt>FOUND IN</dt><dd>North Atlantic</dd></div><div><dt>CARAPACE</dt><dd>Up to 25 cm wide</dd></div><div><dt>HABITAT</dt><dd>Rocky seabeds</dd></div></dl>
+      <div class="section-label">TAKE A CLOSER LOOK <span>↙</span></div>
+      <div class="segmented" aria-label="Viewer mode"><button id="explore" class="selected" aria-pressed="true">Explore</button><button id="anatomy" aria-pressed="false">Anatomy <span>＋</span></button></div>
+      <p class="mode-note" id="mode-note">Drag to turn. Scroll to move closer.<br>A whole little world, at your fingertips.</p>
+      <div class="interactions"><button id="pinch" class="pinch-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 3-2 5 5 5m9-10 2 5-5 5M8 11l1 7 3 3 3-3 1-7M9 18h6"/></svg>Give us a pinch<span>↗</span></button><button id="motion" class="motion-button" aria-label="Pause specimen movement" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="motion-icon" d="M9 6v12M15 6v12"/></svg></button></div>
+      <div class="lighting"><span>SET THE SCENE</span><div><button id="daylight" class="light-button selected" aria-pressed="true"><span class="swatch day"></span>Daylight</button><button id="tidepool" class="light-button" aria-pressed="false"><span class="swatch night"></span>Tidepool</button></div></div>
+      <div class="field-note"><span>OBSERVATION 01</span><p>The shell’s crimped edge gives this crab its unmistakable “pie-crust” silhouette.</p></div>
+    </aside>
+  </main>
+
+  <footer><span>LOOK CLOSER. STAY CURIOUS.</span><span>PROCEDURAL SPECIMEN <i>·</i> THREE.JS <i>·</i> gpt-6-astra</span><span class="footer-mark">NATURE, IN A NEW DIMENSION <span>↗</span></span></footer>
+  <div id="announcement" class="sr-only" role="status" aria-live="polite"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

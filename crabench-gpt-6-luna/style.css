@@ -1,0 +1,98 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #eef4ed;
+  background: #102a2e;
+  --ink: #edf2e8;
+  --muted: #acc3bd;
+  --accent: #f3ac75;
+  --line: rgba(209, 232, 220, .20);
+}
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; }
+body { overflow: hidden; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button { font: inherit; }
+button:focus-visible, a:focus-visible { outline: 2px solid #ffc68b; outline-offset: 4px; }
+[hidden] { display: none !important; }
+.experience { position: relative; width: 100%; height: 100%; min-height: 360px; overflow: hidden; isolation: isolate; background: radial-gradient(ellipse at 60% 27%, #426862 0%, #274a4b 35%, #122d32 74%, #10262c 100%); }
+.viewport, .scene-vignette { position: absolute; inset: 0; }
+.viewport { z-index: 0; touch-action: none; }
+.viewport canvas { display: block; width: 100%; height: 100%; cursor: grab; outline: none; }
+.viewport canvas:active { cursor: grabbing; }
+.scene-vignette { z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(7, 24, 28, .47) 0%, transparent 22%, transparent 72%, rgba(7, 21, 25, .48) 100%), radial-gradient(ellipse at 48% 47%, transparent 49%, rgba(5, 20, 25, .27) 100%); }
+.topbar { position: absolute; z-index: 3; left: 0; top: 0; right: 0; height: 66px; padding: 0 36px; display: flex; align-items: center; gap: 17px; border-bottom: 1px solid rgba(200, 230, 219, .15); background: rgba(11, 33, 36, .46); backdrop-filter: blur(14px); }
+.back-link { color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 650; letter-spacing: -.025em; white-space: nowrap; }
+.back-link svg { width: 31px; height: 31px; padding: 6px; border: 1px solid var(--line); border-radius: 50%; transition: background .2s, border-color .2s; }
+.back-link:hover svg { background: rgba(255,255,255,.10); border-color: #9dbab0; }
+.header-divider { width: 1px; height: 21px; background: var(--line); }
+.header-context, .header-right { font-size: 12px; color: var(--muted); font-weight: 550; letter-spacing: .035em; }
+.header-right { margin-left: auto; display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+.live-dot, .detail-dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #a4d5a5; box-shadow: 0 0 10px rgba(153, 217, 168, .40); }
+.intro { position: absolute; top: 99px; left: 38px; z-index: 2; pointer-events: none; text-shadow: 0 2px 18px rgba(4, 20, 23, .42); }
+.eyebrow, .panel-kicker, .specimen-index span { font-size: 10px; line-height: 1.3; font-weight: 750; text-transform: uppercase; letter-spacing: .19em; }
+.eyebrow { color: #e6b18a; display: flex; align-items: center; gap: 8px; }
+.eyebrow-line { width: 23px; height: 1px; background: #e6b18a; }
+.eyebrow-num { color: #a4bdb4; }
+h1 { margin: 11px 0 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(44px, 5.4vw, 82px); line-height: .96; letter-spacing: -.063em; font-weight: 400; }
+.latin { margin-top: 9px; color: #dfc5ae; font: italic 19px/1.2 Georgia, "Times New Roman", serif; }
+.intro-detail { margin: 15px 0 0; color: #bdd0c5; font-size: 12px; font-weight: 500; display: flex; gap: 8px; align-items: center; letter-spacing: .02em; }
+.detail-dot { width: 5px; height: 5px; background: var(--accent); box-shadow: none; }
+.bottom-ui { position: absolute; z-index: 4; left: 36px; right: 36px; bottom: max(25px, env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.toolbar { display: flex; align-items: center; gap: 2px; padding: 6px; background: rgba(17, 40, 42, .83); backdrop-filter: blur(20px); border: 1px solid rgba(205, 229, 215, .28); border-radius: 19px; box-shadow: 0 10px 40px rgba(1, 15, 20, .30), inset 0 1px rgba(255,255,255,.07); pointer-events: auto; }
+.tool-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 12px; color: #e2ece4; background: transparent; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .18s, color .18s; }
+.tool-button svg, .panel-close svg { width: 20px; height: 20px; flex: none; }
+.tool-button:hover, .panel-close:hover { background: rgba(220, 244, 224, .11); }
+.tool-button[aria-pressed="true"] { color: #ffd2a9; background: rgba(239, 157, 91, .16); }
+.tool-button#habitat-toggle[aria-pressed="true"] { color: #b6dfbc; background: rgba(151, 206, 163, .13); }
+.tool-divider { width: 1px; height: 22px; background: var(--line); margin: 0 3px; }
+.icon-button { padding: 0 10px; }
+.gesture-hint, .specimen-index { position: absolute; bottom: 10px; display: flex; align-items: center; color: #bdd0c7; font-size: 11px; font-weight: 500; letter-spacing: .025em; }
+.gesture-hint { left: 0; gap: 7px; }
+.gesture-hint svg { width: 19px; height: 19px; }
+.gesture-hint b { margin: 0 2px; font-weight: 400; }
+.specimen-index { right: 0; gap: 8px; }
+.specimen-index span { font-size: 9px; color: #9eb4aa; letter-spacing: .15em; }
+.specimen-index strong { color: #e7e8d9; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.annotations { position: absolute; z-index: 3; inset: 0; pointer-events: none; }
+.marker { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; border: 1px solid #ffe3c3; border-radius: 50%; background: #1d3a3b; color: #ffe0bd; box-shadow: 0 0 0 5px rgba(255, 195, 139, .18), 0 3px 14px rgba(0,0,0,.35); font-size: 12px; font-weight: 700; cursor: pointer; pointer-events: auto; }
+.marker[aria-pressed="true"] { background: #f3ac75; color: #162b2a; }
+.anatomy-panel { position: absolute; z-index: 4; top: 106px; right: 30px; width: min(295px, calc(100vw - 32px)); padding: 21px; border: 1px solid var(--line); border-radius: 18px; background: rgba(15, 38, 40, .91); backdrop-filter: blur(18px); box-shadow: 0 12px 40px rgba(0,0,0,.23); }
+.panel-close { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; color: var(--muted); background: transparent; cursor: pointer; }
+.panel-close svg { width: 17px; height: 17px; }
+.panel-kicker { color: var(--accent); }
+.anatomy-panel h2, .error-screen h2 { margin: 10px 0 5px; font: 400 28px/1.1 Georgia, "Times New Roman", serif; letter-spacing: -.035em; }
+.anatomy-panel p, .error-screen p { margin: 0; font-size: 13px; line-height: 1.55; color: #bdd0c7; }
+.anatomy-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.anatomy-list button { width: 29px; height: 29px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: transparent; cursor: pointer; }
+.anatomy-list button[aria-pressed="true"] { background: #f3ac75; color: #182b2b; border-color: #f3ac75; }
+.error-screen, .noscript { position: absolute; z-index: 5; inset: 66px 0 0; display: grid; align-content: center; justify-items: center; gap: 16px; padding: 24px; background: #173335; text-align: center; }
+.error-screen img { width: min(900px, 100%); max-height: 55vh; object-fit: contain; border-radius: 14px; }
+.error-screen div { max-width: 430px; }
+@media (max-width: 1000px) {
+  .gesture-hint, .specimen-index { display: none; }
+}
+@media (max-width: 600px) {
+  .topbar { height: 56px; padding: 0 16px; gap: 10px; }
+  .back-link { font-size: 14px; gap: 7px; }
+  .back-link svg { width: 28px; height: 28px; }
+  .header-context, .header-right { font-size: 11px; }
+  .header-right span:last-child { display: none; }
+  .intro { top: 77px; left: 18px; }
+  h1 { font-size: clamp(38px, 12vw, 58px); margin-top: 8px; }
+  .latin { font-size: 16px; margin-top: 5px; }
+  .intro-detail { margin-top: 8px; font-size: 11px; }
+  .eyebrow { font-size: 9px; }
+  .bottom-ui { left: 10px; right: 10px; bottom: max(14px, env(safe-area-inset-bottom)); }
+  .toolbar { padding: 4px; border-radius: 16px; gap: 0; }
+  .tool-button { padding: 0 7px; gap: 5px; font-size: 11px; min-height: 38px; border-radius: 11px; }
+  .tool-button svg { width: 17px; height: 17px; }
+  .tool-divider { margin: 0 2px; height: 18px; }
+  .icon-button { padding: 0 7px; }
+  .anatomy-panel { top: auto; bottom: 72px; right: 12px; padding: 14px; width: min(260px, calc(100vw - 24px)); }
+  .anatomy-panel h2 { font-size: 23px; margin: 6px 0 3px; }
+  .anatomy-panel p { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}

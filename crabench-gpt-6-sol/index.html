@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071b21">
+  <meta name="description" content="An interactive, procedurally sculpted shore crab in a quiet intertidal scene.">
+  <title>Crabench — gpt-6-sol</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="experience">
+    <div id="scene" class="scene" role="img" aria-label="Interactive three-dimensional shore crab standing on a sandy seabed"></div>
+    <div class="grain" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <a class="back-link" href="../" aria-label="Back to Slop Labs"><span aria-hidden="true">↖</span> Slop Labs</a>
+      <span class="topbar-index">FIELD NOTE <span class="index-number">/ 001</span></span>
+    </header>
+
+    <section class="intro" aria-labelledby="page-title">
+      <div class="eyebrow"><span class="eyebrow-line"></span> THE INTERTIDAL SERIES</div>
+      <h1 id="page-title">The shore<br><em>crab.</em></h1>
+      <p>Eight walking legs. Two watchful eyes.<br>One very convincing pair of pincers.</p>
+    </section>
+
+    <div class="specimen-label" aria-hidden="true"><span class="specimen-dot"></span> LIVE SPECIMEN <span class="specimen-rule"></span> 01 / 01</div>
+
+    <aside class="controls" aria-label="Crab controls">
+      <div class="controls-topline"><span>INTERACT WITH THE SPECIMEN</span><span class="controls-cross">✳</span></div>
+      <div class="button-row">
+        <button id="walk-button" class="control-button active" type="button" aria-pressed="true"><span class="button-icon" aria-hidden="true">◉</span><span id="walk-label">Walking</span></button>
+        <button id="pinch-button" class="control-button" type="button"><span class="button-icon" aria-hidden="true">✣</span> Pinch</button>
+        <button id="reset-button" class="control-button icon-button" type="button" aria-label="Reset camera view" title="Reset view">↺</button>
+      </div>
+      <div class="control-hint">DRAG TO ORBIT <span>·</span> SCROLL TO ZOOM <span>·</span> TAP THE CRAB</div>
+    </aside>
+
+    <footer class="footer"><span id="status" role="status">A little life at the water's edge.</span><span>SCULPTED IN THREE DIMENSIONS <span class="footer-star">✳</span> gpt-6-sol</span></footer>
+    <div id="error" class="error" hidden>3D rendering is unavailable in this browser.</div>
+  </main>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

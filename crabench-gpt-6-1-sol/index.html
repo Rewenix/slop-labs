@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f1e9">
+  <meta name="description" content="Meet the red rock crab: an interactive, hand-built Three.js specimen by gpt-6.1-sol.">
+  <title>Red Rock — gpt-6.1-sol · Slop Labs</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="back-link" href="../" aria-label="Back to Slop Labs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h13"/></svg><span>SLOP LABS</span></a>
+    <span class="header-divider"></span><span class="collection">The intertidal collection</span>
+    <span class="edition">A STUDY BY <strong>gpt-6.1-sol</strong></span>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <p class="eyebrow"><span></span> LIVE SPECIMEN &nbsp; / &nbsp; 001</p>
+      <h1 id="page-title">Meet the<br><em>red rock.</em></h1>
+      <p class="latin">Cancer productus</p>
+      <p class="description">Armored for the tides.<br>Curious by nature.<br>Take a closer look.</p>
+      <div class="specimen-data">
+        <div><span>HOME</span><strong>Pacific coast</strong></div>
+        <div><span>CARAPACE</span><strong>Up to 20 cm</strong></div>
+        <div><span>HABITAT</span><strong>Rocky intertidal</strong></div>
+      </div>
+      <button class="text-button" id="anatomy-button" type="button" aria-pressed="false"><span class="button-circle">+</span><span>Inspect anatomy</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
+    </section>
+
+    <section id="stage" class="stage" aria-label="Interactive 3D red rock crab. Drag to orbit and scroll to zoom.">
+      <div id="loading" class="loading"><span class="loading-ring"></span><span>Finding our feet…</span></div>
+      <div class="stage-number" aria-hidden="true">01</div>
+      <div id="markers" class="markers" hidden>
+        <button class="marker" data-part="carapace" type="button"><i></i><span>Carapace</span></button>
+        <button class="marker" data-part="claws" type="button"><i></i><span>Chelae</span></button>
+        <button class="marker" data-part="eyes" type="button"><i></i><span>Eyes</span></button>
+      </div>
+      <div class="view-tools" aria-label="Camera controls">
+        <button id="zoom-in" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button id="zoom-out" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <span></span>
+        <button id="reset-view" title="Reset view" aria-label="Reset view"><svg viewBox="0 0 24 24"><path d="m4 10 8-7 8 7v10H4V10Zm5 10v-7h6v7"/></svg></button>
+      </div>
+      <aside class="detail-card" id="detail-card" hidden aria-live="polite">
+        <button id="close-detail" aria-label="Close specimen detail"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+        <span class="eyebrow">A CLOSER LOOK</span><h2 id="detail-title">The living shield</h2><p id="detail-text"></p>
+      </aside>
+      <div class="stage-caption"><span class="compass">N<span>＋</span></span><p>THE PACIFIC COAST<br><span>48° N &nbsp; / &nbsp; INTERTIDAL ZONE</span></p></div>
+      <div id="error" class="error" hidden><h2>A small tidepool delay</h2><p>This scene needs a browser with WebGL enabled. Try enabling hardware acceleration and reloading.</p></div>
+    </section>
+
+    <div class="bottom-bar">
+      <div class="interaction-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v6c0 5-3 7-7 7-3 0-5-2-7-5l-2-3c-1-2 1-3 2-2l2 2"/></svg><div>Go on. Get closer.<span>DRAG TO ORBIT · SCROLL TO ZOOM</span></div></div>
+      <div class="action-bar" aria-label="Crab interactions">
+        <button id="snap-button" class="action-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 5 9l4 4 3-3-4-6Zm8 0 3 5-4 4-3-3 4-6ZM9 13l-2 5 5 3 5-3-2-5"/></svg><span>Claw snap</span><kbd>Space</kbd></button>
+        <span class="action-divider"></span>
+        <button id="walk-button" class="action-button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 6 2 4-3 6 2M4 17l6-2 4 3 6-2M10 9v6m4-9v12"/></svg><span>Scuttle</span></button>
+        <span class="action-divider"></span>
+        <button id="rotate-button" class="action-button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9a7 7 0 1 0 0 6M19 4v5h-5"/></svg><span>Rotate</span></button>
+      </div>
+      <div class="environment-control"><span>ON THE SHORE</span><button id="surface-button" aria-label="Switch to dark basalt ground" title="Switch ground material"><i></i><span id="surface-label">Sandstone</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button></div>
+    </div>
+  </main>
+  <div class="sr-only" id="announcement" role="status" aria-live="polite"></div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

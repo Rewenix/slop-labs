@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eae7dc">
+  <title>Brown crab · Littoral Atlas | gpt-6.2-astra</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="./" aria-label="Littoral Atlas, brown crab specimen"><img src="./mark.svg" alt="" width="42" height="42"><span>Littoral Atlas</span></a>
+    <a class="back" href="../"><span aria-hidden="true">↖</span> Slop Labs</a>
+  </header>
+  <main>
+    <aside class="dossier">
+      <div class="dossier-intro">
+        <p class="kicker"><i></i> SPECIMEN 001</p>
+        <h1>Brown <span class="second-line">crab<span class="period">.</span></span></h1>
+        <p class="latin">Cancer pagurus</p>
+      </div>
+      <div class="dossier-detail">
+        <p class="description">A broad, russet shell with a crimped edge and a pair of black-tipped claws distinguish this crab of the Northeast Atlantic.</p>
+        <dl class="facts">
+          <div><dt>Family</dt><dd>Cancridae</dd></div>
+          <div><dt>Order</dt><dd>Decapoda</dd></div>
+          <div><dt>Habitat</dt><dd>Rocky seabeds</dd></div>
+        </dl>
+      </div>
+    </aside>
+    <section class="viewer" aria-label="Interactive three-dimensional brown crab">
+      <div class="viewer-head"><div class="view-title"><i></i> Specimen viewer</div><button id="anatomy" class="anatomy" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="7" cy="16" r="3"/><path d="m9 14 7-7h5"/></svg>Anatomy</button></div>
+      <div class="stage" id="stage">
+        <div class="registration" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <canvas id="model" aria-label="Brown crab model. Use arrow keys to rotate, plus and minus to zoom." tabindex="0"></canvas>
+        <div id="markers" hidden></div>
+        <div id="status" role="status">Preparing specimen…</div>
+        <div id="detail" hidden><div><span id="feature-number"></span><strong id="feature-title"></strong></div><p id="feature-description"></p><button id="close-detail" aria-label="Close anatomy details">×</button></div>
+      </div>
+      <div class="viewer-controls">
+        <div class="presets" role="group" aria-label="Camera view">
+          <button data-view="oblique" aria-pressed="true">Oblique</button><button data-view="dorsal" aria-pressed="false">Dorsal</button><button data-view="frontal" aria-pressed="false">Frontal</button>
+        </div>
+        <div class="tool-group" role="group" aria-label="Model controls">
+          <button id="spin" aria-label="Rotate automatically" title="Rotate automatically" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 8c2-3 10-4 14-.2M20 5v4h-4M19 16c-2 3-10 4-14 .2M4 19v-4h4"/></svg></button>
+          <span></span><button id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <button id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button>
+          <button id="reset" aria-label="Reset camera" title="Reset camera"><svg viewBox="0 0 24 24"><path d="M4.5 10a7.5 7.5 0 1 1 1 6M4 5v5h5"/></svg></button>
+        </div>
+      </div>
+      <div class="viewer-foot"><span><svg viewBox="0 0 24 24"><path d="M3 12c0-2 4-4 9-4s9 2 9 4-4 4-9 4-9-2-9-4Z"/><path d="m6 11-3 2-2-3"/></svg>Drag to orbit</span><span class="figure">Fig. 01 <b>/</b> <em>C. pagurus</em></span></div>
+    </section>
+  </main>
+  <footer><span>Littoral Atlas <i>/</i> Marine specimens</span><span>gpt-6.2-astra</span></footer>
+  <script type="module" src="./viewer.js"></script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#131918">
+  <meta name="description" content="An interactive Three.js field study of the green shore crab, Carcinus maenas.">
+  <title>Green shore crab · Tideline</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./crab.js"></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M20 12H4m0 0 6-6m-6 6 6 6"/></symbol>
+    <symbol id="crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
+    <symbol id="orbit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M8 8c5 0 10 2 12 5 1 2-1 4-6 4m-6-4-4 3-2-4"/></symbol>
+    <symbol id="walk" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="m2 12 3-3m-3 3 3 3m17-3-3-3m3 3-3 3M2 12h5m10 0h5"/></symbol>
+    <symbol id="claw" viewBox="0 0 24 24"><path d="M5 19c-3-5-1-12 5-15l-1 7 5-1 5-7c3 7 1 13-5 15l-2 3H7Z"/></symbol>
+    <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/></symbol>
+    <symbol id="mouse" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v3"/></symbol>
+    <symbol id="compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></symbol>
+  </svg>
+
+  <header class="masthead">
+    <div class="wordmark">
+      <svg class="mark" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="18"/><path d="M4.6 20h30.8M8 25h24m-20 5h16M9.8 15a10.5 10.5 0 0 1 20.4 0M20 10.3v9.1"/></svg>
+      <span>Tideline<small>INTERTIDAL FIELD NOTES</small></span>
+    </div>
+    <a class="back" href="../"><svg class="icon" aria-hidden="true"><use href="#arrow"></use></svg>Slop Labs</a>
+  </header>
+
+  <main class="layout">
+    <section class="specimen" aria-labelledby="specimen-name">
+      <div>
+        <div class="folio"><span></span> SPECIMEN 01 <b> / </b> DECAPODA</div>
+        <h1 id="specimen-name">Green<br>shore crab<span>.</span></h1>
+        <p class="latin">Carcinus maenas</p>
+        <p class="description">An adaptable hunter of the intertidal zone. Its broad shell and five teeth beside each eye mark a crab at home under rocks and in tidal pools.</p>
+      </div>
+      <dl class="facts">
+        <div><dt>FAMILY</dt><dd>Carcinidae</dd></div>
+        <div><dt>SHELL WIDTH</dt><dd>Up to 9 cm</dd></div>
+        <div><dt>HABITAT</dt><dd>Rocky shores</dd></div>
+      </dl>
+      <div class="plate"><svg class="icon" aria-hidden="true"><use href="#compass"></use></svg><span>FIELD RECORD <i></i> NORTH ATLANTIC</span></div>
+    </section>
+
+    <section class="viewer" data-mode="observe" aria-label="Interactive shore crab viewer">
+      <div class="stage" id="stage">
+        <canvas id="scene" tabindex="0" aria-label="Three-dimensional green shore crab. Use the arrow keys to orbit and the plus or minus keys to zoom."></canvas>
+        <div class="stage-vignette" aria-hidden="true"></div>
+        <div class="stage-header">
+          <div class="status"><span class="status-dot"></span><span id="state-label" aria-live="polite">OBSERVING</span></div>
+          <div class="view-actions">
+            <button type="button" class="icon-button" id="reset" title="Reset view (R)" aria-label="Reset view"><svg class="icon" aria-hidden="true"><use href="#crosshair"></use></svg></button>
+            <button type="button" class="icon-button" id="fullscreen" title="Toggle fullscreen" aria-label="Enter fullscreen"><svg class="icon" aria-hidden="true"><use href="#expand"></use></svg></button>
+          </div>
+        </div>
+
+        <div class="anatomy-overlay" id="anatomy" hidden>
+          <button type="button" class="pin" data-part="shell" aria-label="Carapace" aria-pressed="true"><span>01</span><b>Carapace</b></button>
+          <button type="button" class="pin" data-part="eye" aria-label="Eye stalk" aria-pressed="false"><span>02</span><b>Eye stalk</b></button>
+          <button type="button" class="pin" data-part="claw" aria-label="Cheliped" aria-pressed="false"><span>03</span><b>Cheliped</b></button>
+          <button type="button" class="pin" data-part="leg" aria-label="Walking leg" aria-pressed="false"><span>04</span><b>Walking leg</b></button>
+          <div class="annotation" aria-live="polite">
+            <strong id="anatomy-title">Carapace</strong>
+            <p id="anatomy-description">The hard upper shell protects the crab. Five teeth run along each front side between the eye and the edge of the shell.</p>
+          </div>
+        </div>
+
+        <div class="stage-footer">
+          <span class="plate-id">LIVE 3D</span>
+          <span class="drag-help"><svg class="icon" aria-hidden="true"><use href="#mouse"></use></svg> <span>Drag to orbit · Scroll to zoom</span></span>
+        </div>
+        <p class="viewer-error" id="viewer-error" role="status" hidden>The 3D viewer requires WebGL. Enable hardware acceleration or open this page in a WebGL-enabled browser.</p>
+      </div>
+
+      <div class="controls" role="group" aria-label="Crab behavior">
+        <button type="button" class="mode-button" data-mode="observe" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#orbit"></use></svg><span>Observe</span></button>
+        <button type="button" class="mode-button" data-mode="walk" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#walk"></use></svg><span>Walk</span></button>
+        <button type="button" class="mode-button" data-mode="defend" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#claw"></use></svg><span>Defend</span></button>
+        <button type="button" class="mode-button" data-mode="anatomy" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#layers"></use></svg><span>Anatomy</span></button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer"><span>CARCINUS MAENAS</span><span>CRABENCH <i></i> gpt-6.2-sol</span></footer>
+</body>
+</html>
