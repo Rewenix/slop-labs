@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Crabench Haiku 5.5</title>
+  <meta name="description" content="An interactive 3D crab built with Three.js.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='9' r='5.5' fill='%23c9502e'/%3E%3C/svg%3E">
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body {
+      overflow: hidden;
+      background: #e9d2a6;
+      color: #3b2112;
+      font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    #scene {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+    .back {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 2;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: rgba(255, 249, 238, 0.88);
+      color: inherit;
+      text-decoration: none;
+      box-shadow: 0 1px 6px rgba(70, 35, 12, 0.18);
+    }
+    .back:hover, .back:focus-visible { background: #fff; }
+    .hint {
+      position: fixed;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      z-index: 1;
+      width: max-content;
+      max-width: calc(100% - 24px);
+      box-sizing: border-box;
+      margin: 0;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(255, 249, 238, 0.82);
+      text-align: center;
+      pointer-events: none;
+    }
+    @media (max-width: 560px) {
+      .hint { font-size: 12px; bottom: 10px; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene" aria-label="Interactive 3D crab on a sandy beach"></canvas>
+  <a class="back" href="../">&larr; Slop Labs</a>
+  <p class="hint">Drag to orbit · Scroll to zoom · Click the sand to make the crab scuttle · Click the crab to snap its claws</p>
+  <script type="module">
+    import('./main.js').catch((error) => {
+      console.error(error);
+      document.querySelector('.hint').textContent =
+        'The crab could not start. This experiment needs WebGL in a modern browser.';
+    });
+  </script>
+</body>
+</html>
