@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from '../vendor/three.module.min.js';
+import { Vector3, Object3D } from '../vendor/three.module.min.js';
+import { poseCarried, poseStored } from '../js/acorns.js';
 import { Squirrel } from '../js/squirrel.js';
 import { Run } from '../js/game.js';
 import { makeForest } from '../js/forests.js';
@@ -197,6 +198,105 @@ test('looking out for a jump raises the chest from the trunk without slipping a 
     .applyQuaternion(model.object.quaternion);
   assert.ok(model.head.clone().sub(start).dot(normal) > 0.1);
   assert.ok(facing.dot(normal) > 0.79);
+});
+
+test('the nearer forepaw tucks each acorn into its final seat without moving the other holds', () => {
+  const shell = new Object3D(),
+    seat = new Object3D();
+  for (const side of [-1, 1]) {
+    const { p, run, frame } = setup();
+    const cache = w.caches[0],
+      tree = cache.tree,
+      theta = cache.a + side * 0.45,
+      h = cache.h - 1;
+    const pos = run.move.bark.trunkPose(tree, h, theta);
+    Object.assign(p, pos, {
+      h,
+      theta,
+      tree,
+      mode: 'climb',
+      support: null,
+      ground: w.height(pos.x, pos.z),
+      yaw: Math.PI + theta - side * 0.74,
+      pitch: 0,
+    });
+    run.pouch.push(...w.nuts.slice(0, 3));
+    run.cache = cache;
+    frame(10);
+    const planted = plant(),
+      start = model.head.clone();
+    assert.ok(poseCarried(shell, run, model, 0));
+    assert.ok(shell.position.distanceTo(model.mouth) < 1e-6);
+    const prev = [null, null, null];
+    for (let i = 1; i < 60; i++) {
+      run.dig = i / 60;
+      frame();
+      assert.equal(model.placing.side, side);
+      if (i === 28) {
+        assert.ok(model.head.distanceTo(cache) < start.distanceTo(cache) - 0.07);
+        assert.ok(poseCarried(shell, run, model, 0));
+        assert.ok(shell.position.distanceTo(model.placing.palm) < 0.065);
+      }
+      for (const [k, limb] of model.legs.entries())
+        if (limb !== model.placing)
+          assert.ok(limb.palm.distanceTo(planted[k]) < 0.002, 'a supporting paw slid');
+      for (let j = 0; j < run.stashCount; j++) {
+        if (!poseCarried(shell, run, model, j)) continue;
+        if (prev[j]) assert.ok(shell.position.distanceTo(prev[j]) < 0.12, 'acorn popped across the gap');
+        prev[j] = shell.position.clone();
+        if (i === 59) {
+          poseStored(seat, cache, j);
+          assert.ok(seat.position.distanceTo(shell.position) < 1e-6);
+          assert.ok(seat.quaternion.angleTo(shell.quaternion) < 1e-6);
+          assert.ok(seat.scale.distanceTo(shell.scale) < 1e-6);
+        }
+      }
+      assert.equal(cache.count, 0);
+    }
+    assert.ok(prev.every(Boolean));
+    run.store();
+    assert.equal(cache.count, 3);
+    assert.equal(run.carried, 0);
+  }
+});
+
+test('a partial deposit keeps the next nut in the mouth and can still be cancelled', () => {
+  const { p, run, frame } = setup();
+  const cache = w.caches[0],
+    tree = cache.tree,
+    theta = cache.a,
+    h = cache.h - 0.65;
+  const pos = run.move.bark.trunkPose(tree, h, theta);
+  Object.assign(p, pos, {
+    h,
+    theta,
+    tree,
+    mode: 'climb',
+    support: null,
+    ground: w.height(pos.x, pos.z),
+    yaw: Math.PI + theta,
+    pitch: 0,
+  });
+  cache.count = 2;
+  run.cache = cache;
+  run.pouch.push(...w.nuts.slice(0, 3));
+  assert.equal(run.stashCount, 1);
+  const shell = new Object3D(),
+    slot = new Object3D();
+  run.dig = 0.99;
+  frame(2);
+  poseStored(slot, cache, 2);
+  assert.ok(poseCarried(shell, run, model, 0));
+  assert.ok(slot.position.distanceTo(shell.position) < 1e-6);
+  assert.ok(poseCarried(shell, run, model, 1));
+  assert.ok(model.mouth.distanceTo(shell.position) < 1e-6);
+  run.dig = 0;
+  frame();
+  assert.equal(model.placing, null);
+  assert.ok(poseCarried(shell, run, model, 0));
+  assert.ok(model.mouth.distanceTo(shell.position) < 1e-6);
+  assert.equal(cache.count, 2);
+  assert.equal(run.carried, 3);
 });
 
 test('the patagium opens progressively, banks into the turn and folds after flight', () => {

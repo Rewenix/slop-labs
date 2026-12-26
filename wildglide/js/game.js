@@ -42,6 +42,9 @@ export class Run {
   get carried() {
     return this.pouch.length;
   }
+  get stashCount() {
+    return this.cache ? Math.min(this.carried, CACHE_SIZE - this.cache.count, this.goal - this.stored) : 0;
+  }
   extend() {
     if (this.result !== 'won' || this.extended) return false;
     this.extended = true;
@@ -147,7 +150,7 @@ export class Run {
   }
   store() {
     const c = this.cache;
-    const count = Math.min(this.carried, CACHE_SIZE - c.count, this.goal - this.stored);
+    const count = this.stashCount;
     c.count += count;
     this.stored += count;
     this.pouch.splice(0, count);

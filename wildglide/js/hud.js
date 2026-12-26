@@ -223,7 +223,7 @@ export class Hud {
     if (g.dig) return 'Hiding acorns…';
     if (p.mount) return '';
     if (g.carried && g.cache && gripping(p)) {
-      const count = min(g.carried, CACHE_SIZE - g.cache.count, g.goal - g.stored);
+      const count = g.stashCount;
       return (
         (touch ? 'Tap Hide to stash ' : key('E') + ' Hide ') + count + (count === 1 ? ' acorn' : ' acorns')
       );

@@ -1,9 +1,9 @@
 import * as T from '../vendor/three.module.min.js';
 import { TAU, random, clamp, flat, smooth, lerp, wrap, bearing } from './math.js';
 import { Batch, V, tint, tube, bounds, Visibility } from './mesh.js';
-import { attachment, poseAcorn, fitToSoil } from './acorns.js';
+import { attachment, poseAcorn, fitToSoil, poseStored, poseCarried } from './acorns.js';
 import { bindShoots, flexible, moveShoot } from './brush.js';
-const { sin, cos } = Math;
+const { sin } = Math;
 
 function paint(size, draw, linear = false) {
   const c = document.createElement('canvas');
@@ -491,36 +491,24 @@ export function forage(w, scene, paws, low = false) {
     const y = lerp(-12.28, -3.98, lift) + 2.71 * push;
     const depth = 16.2 + 5.62 * push;
     const size = 9.9 * amount;
-    part(
-      held[0],
-      pose.x * depth * 0.57735 * cam.aspect + 0.09,
-      y,
-      -depth,
-      -0.18,
-      0.56 + push * 0.91,
-      0.38 - 0.51 * push,
-      size,
-      size,
-      size
-    );
+    dummy.position.set(pose.x * depth * 0.57735 * cam.aspect + 0.09, y, -depth);
+    dummy.rotation.set(-0.18, 0.56 + push * 0.91, 0.38 - 0.51 * push, 'YXZ');
+    dummy.scale.setScalar(size);
+    dummy.updateMatrix();
     for (const o of held) {
       o.setMatrixAt(0, dummy.matrix);
       o.instanceMatrix.needsUpdate = true;
     }
   }
-  const part = (o, x, y, z, rx, ry, rz, a, b, c, k = 0) => {
-    dummy.position.set(x, y, z);
-    dummy.scale.set(a, b, c);
-    dummy.rotation.set(rx, ry, rz, 'YXZ');
-    dummy.updateMatrix();
-    o.setMatrixAt(k, dummy.matrix);
-  };
   const z = V(0, 0, 1);
   const white = new T.Color();
-  const carried = new T.Quaternion().setFromEuler(new T.Euler(-0.27, 0.1, -1.18, 'YXZ'));
-  const betweenPaws = V();
   const tones = [0xffedcd, 0xfffcf4, 0xe4c29f, 0xf6eacf, 0xffecd4].map((hex) => new T.Color(hex));
   for (const obj of [body, crown, farBody, farCap]) obj.setColorAt(0, white);
+  function addShell(index) {
+    for (const o of nutParts) o.setMatrixAt(index, dummy.matrix);
+    body.setColorAt(index, white);
+    crown.setColorAt(index, white);
+  }
   return {
     pose,
     update(run, cam, t, brush, squirrel) {
@@ -567,46 +555,15 @@ export function forage(w, scene, paws, low = false) {
         obj.count = k;
         obj.instanceMatrix.needsUpdate = true;
       }
-      if (squirrel && run.carried && run.dig < 0.81) {
-        // Keep one acorn between the incisors. The forepaws take it as
-        // the animal lowers its chin to push the food into a hollow.
-        const [left, right] = squirrel.object.userData.forearms;
-        betweenPaws.lerpVectors(left.palm, right.palm, 0.5);
-        dummy.position.copy(squirrel.mouth).lerp(betweenPaws, smooth(0.29, 0.64, run.dig));
-        dummy.quaternion
-          .setFromRotationMatrix(squirrel.cranium)
-          .premultiply(squirrel.object.quaternion)
-          .multiply(carried);
-        const take = run.carried === 1 ? smooth(1, 0.79, run.p.reach) : 1;
-        dummy.scale.setScalar(0.52 * take * smooth(0.81, 0.55, run.dig));
-        dummy.updateMatrix();
-        for (const o of nutParts) o.setMatrixAt(j, dummy.matrix);
-        body.setColorAt(j, white);
-        crown.setColorAt(j, white);
-        j++;
+      if (squirrel && run.carried) {
+        const shells = run.dig ? Math.min(run.carried, run.stashCount + 1) : 1;
+        for (let i = 0; i < shells; i++) if (poseCarried(dummy, run, squirrel, i)) addShell(j++);
       }
       for (const c of w.caches) {
         if (!c.count || flat(c, cam.position) > 24) continue;
         for (let i = 0; i < c.count; i++) {
-          const side = i === 0 ? -0.1 : i === 1 ? 0.108 : 0.02;
-          part(
-            body,
-            c.x + 0.033 * sin(c.a) + side * cos(c.a),
-            c.y + (i === 2 ? 0.059 : -0.137),
-            c.z - 0.033 * cos(c.a) + side * sin(c.a),
-            0.52,
-            Math.PI - c.a,
-            0.61 * sin(i * 3 + 0.4),
-            0.79,
-            0.77,
-            0.79,
-            j
-          );
-          crown.setMatrixAt(j, dummy.matrix);
-          twig.setMatrixAt(j, dummy.matrix);
-          body.setColorAt(j, white);
-          crown.setColorAt(j, white);
-          j++;
+          poseStored(dummy, c, i);
+          addShell(j++);
         }
       }
       for (const obj of [body, crown, farBody, farCap]) obj.instanceColor.needsUpdate = true;

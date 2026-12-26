@@ -1,5 +1,5 @@
-import { Vector3, Quaternion } from '../vendor/three.module.min.js';
-import { random, TAU, clamp, lerp } from './math.js';
+import { Vector3, Quaternion, Euler } from '../vendor/three.module.min.js';
+import { random, TAU, clamp, lerp, smooth } from './math.js';
 
 const { cos, sin, sqrt } = Math;
 const up = new Vector3(0, 1, 0);
@@ -115,4 +115,58 @@ export function poseAcorn(o, n, t) {
   o.quaternion.setFromUnitVectors(up, axis).multiply(turn.setFromAxisAngle(up, n.roll));
   o.scale.setScalar(n.size);
   o.updateMatrix();
+}
+
+// Use exactly the same seats for the handoff and the settled cache.
+export function poseStored(o, c, slot) {
+  const side = slot === 0 ? -0.1 : slot === 1 ? 0.108 : 0.02;
+  o.position.set(
+    c.x + 0.033 * sin(c.a) + side * cos(c.a),
+    c.y + (slot === 2 ? 0.059 : -0.137),
+    c.z - 0.033 * cos(c.a) + side * sin(c.a)
+  );
+  o.rotation.set(0.52, Math.PI - c.a, 0.61 * sin(slot * 3 + 0.4), 'YXZ');
+  o.scale.set(0.79, 0.77, 0.79);
+  o.updateMatrix();
+}
+
+const bite = new Quaternion().setFromEuler(new Euler(-0.27, 0.1, -1.18, 'YXZ'));
+const palm = new Vector3();
+export function poseCarried(o, run, squirrel, index) {
+  const { dig, cache, carried, stashCount } = run;
+  const placing = squirrel.placing && index < stashCount;
+  // Stagger the shells. Keep a remaining nut in the mouth if the last
+  // slot filled before the whole pouch could be emptied.
+  const phase = dig - index * 0.115;
+  let take = 1;
+  if (index > 0) take = placing ? smooth(0.18, 0.35, phase) : smooth(0.77, 1, dig);
+  else if (carried === 1) take = smooth(1, 0.79, run.p.reach);
+  if (!take) return false;
+  o.position.copy(squirrel.mouth);
+  o.quaternion.setFromRotationMatrix(squirrel.cranium).premultiply(squirrel.object.quaternion).multiply(bite);
+  o.scale.setScalar(0.52 * take);
+  if (placing) {
+    o.position.lerp(squirrel.placing.palm, smooth(0.22, 0.44, phase));
+    const push = smooth(0.43, 0.74, phase);
+    if (push) {
+      palm.copy(o.position);
+      turn.copy(o.quaternion);
+      poseStored(o, cache, cache.count + index);
+      // The tree is also accessible from the far side. In that case
+      // tuck the nut under the bark by the paw, then into the recess.
+      const deep = smooth(0.59, 0.87, palm.distanceTo(o.position));
+      const arch = 4 * push * (1 - push);
+      o.position.lerp(palm, 1 - push);
+      o.position.y += arch * 0.108;
+      o.position.x += sin(cache.a) * 0.073 * arch;
+      o.position.z -= cos(cache.a) * 0.073 * arch;
+      o.quaternion.slerp(turn, 1 - push);
+      o.scale.lerp(axis.setScalar(0.52), 1 - push);
+      const visible = 1 - deep * smooth(0, 0.18, push) * smooth(1, 0.82, push);
+      if (visible < 0.001) return false;
+      o.scale.multiplyScalar(visible);
+    }
+  }
+  o.updateMatrix();
+  return true;
 }

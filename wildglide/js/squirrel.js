@@ -81,6 +81,7 @@ export class Squirrel {
     this.hip = V();
     this.head = V();
     this.mouth = V();
+    this.hollow = V();
     this.cranium = new Matrix4();
     this.inverse = new Quaternion();
     this.previousFrame = new Quaternion();
@@ -205,6 +206,22 @@ export class Squirrel {
         0.21 * this.reach,
       14
     );
+    // Let the player keep looking around. During a deposit the nose
+    // follows the opening and only the closer forepaw leaves the bark.
+    let pan = this.pan,
+      tilt = this.tilt,
+      stretch = 0;
+    this.placing = null;
+    if (run.dig && run.cache) {
+      const target = this.toLocal(this.hollow.copy(run.cache));
+      const side = target.x < -0.02 ? -1 : 1;
+      this.placing = obj.userData.forearms.find((arm) => arm.side === side);
+      const turn = smooth(0, 0.33, run.dig) * smooth(1, 0.76, run.dig);
+      const angle = atan2(target.x, max(0.125, -target.z - 0.18));
+      pan = lerp(pan, clamp(angle, -1.04, 1.04), turn);
+      tilt = lerp(tilt, clamp((target.y - 0.19) * 0.85, -0.41, 0.24), turn);
+      stretch = turn * smooth(-0.15, -0.75, target.z);
+    }
     this.stride = p.step * 1.27;
     this.bound = motion * smooth(1.7, 5.8, p.speed) * (1 - grasp * 0.89);
     const settle = clamp(0.065 * p.impact + 0.074 * this.dig + 0.034 * this.reach, 0, 0.104);
@@ -217,30 +234,34 @@ export class Squirrel {
     const shoulder = 0.021 * motion * sin(this.stride) * (1 - this.bound);
     const length = 0.41 + flex + 0.046 * leap;
     const b = this.back;
-    b[0].set(0.075 * sin(this.pan), chest + 0.055 + 0.135 * poised, -length - 0.01 + 0.071 * poised);
-    b[1].set(
-      shoulder + 0.036 * sin(this.pan),
-      chest + 0.018 + 0.09 * poised,
-      -0.302 - flex * 0.63 + 0.025 * poised
+    b[0].set(
+      (0.075 + 0.085 * stretch) * sin(pan),
+      chest + 0.055 + 0.135 * poised,
+      -length - 0.01 + 0.071 * poised - 0.06 * stretch
     );
-    b[2].set(0.7 * shoulder, chest - 0.016 + 0.043 * poised, -0.174 - flex * 0.35);
+    b[1].set(
+      shoulder + (0.036 + 0.061 * stretch) * sin(pan),
+      chest + 0.018 + 0.09 * poised,
+      -0.302 - flex * 0.63 + 0.025 * poised - 0.045 * stretch
+    );
+    b[2].set(
+      0.7 * shoulder + 0.04 * stretch * sin(pan),
+      chest - 0.016 + 0.043 * poised,
+      -0.174 - flex * 0.35 - 0.029 * stretch
+    );
     b[3].set(0, 0.5 * (chest + hip) + 0.018 - 0.56 * flex + 0.014 * poised, -0.024);
     b[4].set(-0.73 * shoulder, hip + 0.027, 0.133 + flex * 0.5);
     b[5].set(-shoulder, hip, 0.261 + flex * 0.8);
     b[6].set(-0.5 * shoulder, hip + 0.004, length);
     const skull = V(
-      0.055 * sin(this.pan),
-      0.031 + 0.011 * idle + 0.037 * this.tilt - 0.026 * leap,
-      -0.018 + 0.056 * (1 - cos(this.pan)) + 0.018 * poised
+      0.055 * sin(pan),
+      0.031 + 0.011 * idle + 0.037 * tilt - 0.026 * leap,
+      -0.018 + 0.056 * (1 - cos(pan)) + 0.018 * poised
     ).add(b[0]);
     b[0].lerp(skull, 0.94 * poised);
     this.cranium
       .makeRotationFromEuler(
-        euler.set(
-          this.tilt,
-          -this.pan,
-          this.neckRoll - 0.095 * this.pan - 0.21 * bank + 0.021 * idle * sin(2.4 * time)
-        )
+        euler.set(tilt, -pan, this.neckRoll - 0.095 * pan - 0.21 * bank + 0.021 * idle * sin(2.4 * time))
       )
       .setPosition(skull);
     const snout = this.mouth.set(0.006, -0.154, -0.282).applyMatrix4(this.cranium);
@@ -340,7 +361,8 @@ export class Squirrel {
     const recover = sat((cycle - duty) / (1 - duty));
     const stride =
       ((cycle < duty ? duty * 0.5 - cycle : -0.5 * duty * cos(recover * PI)) * motion * TAU) / (5.7 * 1.27);
-    const scrape = hind ? 0 : this.dig * (0.53 + 0.47 * sin(19 * this.run.dig + side * 1.57));
+    const scrape =
+      this.placing === limb ? this.dig * (0.53 + 0.47 * sin(19 * this.run.dig + side * 1.57)) : 0;
     let lift = (0.098 + 0.058 * bound) * sin(recover * PI) * motion + 0.105 * scrape;
     const reach = sign * (hind ? 0.316 : lerp(0.29, 0.348, grasp)) - this.travel.z * stride + 0.083 * scrape;
     const width = side * (hind ? 0.175 : 0.184) + this.travel.x * stride;
@@ -392,12 +414,17 @@ export class Squirrel {
         this.toLocal(wrist);
       }
     }
-    if (!hind && this.run.dig) {
+    if (this.placing === limb) {
       const progress = this.run.dig;
-      const lift = smooth(0.03, 0.31, progress) * smooth(0.69, 0.33, progress);
-      tmp.set(0.079 * side, -0.206, -0.168).applyMatrix4(this.cranium);
+      const lift = smooth(0.04, 0.3, progress) * smooth(0.98, 0.74, progress);
+      const push = smooth(0.32, 0.68, progress);
+      const aim = atan2(this.hollow.x - root.x, max(0.2, root.z - this.hollow.z));
+      tmp.set(0.047 * side, -0.17, -0.191).applyMatrix4(this.cranium);
+      tmp.lerp(this.hollow, push * 0.77);
+      tmp.y = max(tmp.y, 0.04);
       wrist.lerp(tmp, lift);
-      foot.slerp(rotation.setFromEuler(euler.set(0.33, side * 0.26, -side * 0.97)), lift);
+      foot.slerp(rotation.setFromEuler(euler.set(0.1, -aim, -side * (0.85 - push * 0.67))), lift);
+      if (lift > 0) planted = null;
     }
     const flight = V(
       side * lerp(0.286, hind ? 0.57 : 0.841, spread),
