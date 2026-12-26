@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Crab – Claude Opus 4.6 | Slop Labs</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#0a2a3a;font-family:system-ui,-apple-system,sans-serif}
+canvas{display:block}
+#back{position:fixed;top:16px;left:16px;z-index:10;color:rgba(255,255,255,.85);
+  text-decoration:none;font-size:14px;background:rgba(0,0,0,.35);padding:6px 14px;
+  border-radius:8px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  transition:background .2s}
+#back:hover{background:rgba(0,0,0,.55)}
+#info{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);
+  color:rgba(255,255,255,.6);font-size:12px;text-align:center;pointer-events:none;
+  text-shadow:0 1px 3px rgba(0,0,0,.6);line-height:1.6}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  background:#0a2a3a;color:rgba(255,255,255,.7);font-size:16px;z-index:100;
+  transition:opacity .6s}
+</style>
+</head>
+<body>
+<a id="back" href="../">&#8592; Slop Labs</a>
+<div id="info">Click crab to snap claws &middot; Drag to orbit &middot; Scroll to zoom<br>Built by Claude Opus 4.6</div>
+<div id="loading">Loading&hellip;</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ───────── Scene ───────── */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x08354a);
+scene.fog = new THREE.FogExp2(0x08354a, 0.028);
+
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 80);
+camera.position.set(0, 3.2, 6.5);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.target.set(0, 0.4, 0);
+controls.maxPolarAngle = Math.PI * 0.47;
+controls.minDistance = 2.5;
+controls.maxDistance = 14;
+
+/* ───────── Lighting ───────── */
+scene.add(new THREE.AmbientLight(0x446688, 0.55));
+
+const sun = new THREE.DirectionalLight(0xffeedd, 1.8);
+sun.position.set(4, 11, 5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { near: 1, far: 25, left: -7, right: 7, top: 7, bottom: -7 });
+scene.add(sun);
+
+const fill = new THREE.DirectionalLight(0x88aadd, 0.35);
+fill.position.set(-4, 5, -3);
+scene.add(fill);
+
+const caustic = new THREE.PointLight(0x55bbee, 0.9, 16);
+caustic.position.set(0, 7, 0);
+scene.add(caustic);
+
+/* ───────── Materials ───────── */
+const shellMat = new THREE.MeshPhysicalMaterial({
+  color: 0xb83c1f, roughness: 0.28, metalness: 0.04,
+  clearcoat: 0.35, clearcoatRoughness: 0.4,
+});
+const shellDarkMat = new THREE.MeshStandardMaterial({
+  color: 0x7a2210, roughness: 0.45, metalness: 0.03,
+});
+const legMat = new THREE.MeshStandardMaterial({
+  color: 0xc04020, roughness: 0.42, metalness: 0.03,
+});
+const clawMat = new THREE.MeshPhysicalMaterial({
+  color: 0xd04828, roughness: 0.26, metalness: 0.06,
+  clearcoat: 0.3, clearcoatRoughness: 0.35,
+});
+const tipMat = new THREE.MeshStandardMaterial({
+  color: 0x2a1208, roughness: 0.55,
+});
+const eyeWhiteMat = new THREE.MeshStandardMaterial({
+  color: 0x181818, roughness: 0.08, metalness: 0.5,
+});
+const stalkMat = new THREE.MeshStandardMaterial({
+  color: 0xa83318, roughness: 0.5,
+});
+const bellyMat = new THREE.MeshStandardMaterial({
+  color: 0xddaa77, roughness: 0.65,
+});
+const sandMat = new THREE.MeshStandardMaterial({
+  color: 0xc4a66a, roughness: 0.92,
+});
+
+/* ───────── Helpers ───────── */
+function tap(rT, rB, h, s = 8) {
+  return new THREE.CylinderGeometry(rT, rB, h, s);
+}
+
+/** Build a chain of tapered cylinders with pivot groups at each joint. */
+function chain(segs) {
+  const pivots = [];
+  let parent = new THREE.Group();
+  const root = parent;
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    const piv = new THREE.Group();
+    if (i > 0) piv.position.x = segs[i - 1].len;
+    const geo = tap(s.rT, s.rB, s.len, 8);
+    geo.rotateZ(-Math.PI / 2);         // lay along +X
+    geo.translate(s.len / 2, 0, 0);    // pivot at base
+    const mesh = new THREE.Mesh(geo, s.mat || legMat);
+    mesh.castShadow = true;
+    piv.add(mesh);
+    // joint sphere
+    if (i > 0) {
+      const jGeo = new THREE.SphereGeometry(s.rB * 1.15, 8, 6);
+      const jMesh = new THREE.Mesh(jGeo, s.mat || legMat);
+      jMesh.castShadow = true;
+      piv.add(jMesh);
+    }
+    parent.add(piv);
+    pivots.push(piv);
+    parent = piv;
+  }
+  return { root, pivots };
+}
+
+/* ───────── Crab ───────── */
+const crab = new THREE.Group();
+const anim = { legs: [], claws: [], eyes: [], pincers: [] };
+
+/* — Carapace — */
+{
+  const geo = new THREE.SphereGeometry(1, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const a = Math.atan2(x, z);
+    // wider at sides, slight front protrusion
+    const m = 1.0 + 0.09 * Math.cos(2 * a) - 0.03 * Math.cos(4 * a);
+    x *= m; z *= m;
+    if (z > 0) z *= 1.0 + 0.06 * z;
+    p.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  const top = new THREE.Mesh(geo, shellMat);
+  top.scale.set(1.5, 0.52, 1.15);
+  top.castShadow = true; top.receiveShadow = true;
+  crab.add(top);
+
+  // rim
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(1, 0.055, 8, 48),
+    shellDarkMat
+  );
+  rim.scale.set(1.5, 1, 1.15);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.01;
+  rim.castShadow = true;
+  crab.add(rim);
+
+  // belly
+  const bot = new THREE.Mesh(new THREE.CircleGeometry(1, 48), bellyMat);
+  bot.rotation.x = -Math.PI / 2;
+  bot.scale.set(1.46, 1.12, 1);
+  bot.position.y = 0.005;
+  crab.add(bot);
+
+  // surface bumps
+  for (let i = 0; i < 15; i++) {
+    const r = 0.04 + Math.random() * 0.05;
+    const bg = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), shellMat);
+    const ba = Math.random() * Math.PI * 2;
+    const br = 0.25 + Math.random() * 0.65;
+    bg.position.set(Math.cos(ba) * br * 1.3, 0.18 + Math.random() * 0.12, Math.sin(ba) * br);
+    bg.scale.y = 0.45;
+    bg.castShadow = true;
+    crab.add(bg);
+  }
+
+  // front ridge / rostrum
+  for (let i = -1; i <= 1; i += 2) {
+    const rg = new THREE.Mesh(
+      new THREE.ConeGeometry(0.04, 0.12, 6),
+      shellDarkMat
+    );
+    rg.position.set(i * 0.15, 0.22, 1.12);
+    rg.rotation.x = -0.6;
+    rg.castShadow = true;
+    crab.add(rg);
+  }
+}
+
+/* — Eyes — */
+{
+  for (const s of [-1, 1]) {
+    const g = new THREE.Group();
+    g.position.set(s * 0.32, 0.28, 0.98);
+
+    const st = new THREE.Mesh(tap(0.035, 0.045, 0.22, 8), stalkMat);
+    st.position.y = 0.11; st.castShadow = true;
+    g.add(st);
+
+    const ey = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), eyeWhiteMat);
+    ey.position.y = 0.25; ey.castShadow = true;
+    g.add(ey);
+
+    const hl = new THREE.Mesh(
+      new THREE.SphereGeometry(0.018, 8, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    hl.position.set(s * 0.02, 0.27, 0.03);
+    g.add(hl);
+
+    crab.add(g);
+    anim.eyes.push(g);
+  }
+}
+
+/* — Walking legs — */
+{
+  const cfgs = [
+    { deg: 55,  lens: [0.48, 0.62, 0.28], rB: [0.044, 0.034, 0.022], rT: [0.034, 0.025, 0.004] },
+    { deg: 76,  lens: [0.52, 0.72, 0.34], rB: [0.050, 0.040, 0.024], rT: [0.038, 0.028, 0.004] },
+    { deg: 100, lens: [0.52, 0.68, 0.30], rB: [0.048, 0.037, 0.022], rT: [0.036, 0.026, 0.004] },
+    { deg: 128, lens: [0.42, 0.54, 0.24], rB: [0.040, 0.032, 0.018], rT: [0.030, 0.022, 0.004] },
+  ];
+
+  for (let ci = 0; ci < cfgs.length; ci++) {
+    const c = cfgs[ci];
+    for (const side of [-1, 1]) {
+      const aRad = THREE.MathUtils.degToRad(c.deg);
+      const ax = side * Math.sin(aRad) * 1.44;
+      const az = Math.cos(aRad) * 1.10;
+
+      const segs = c.lens.map((l, j) => ({
+        len: l, rB: c.rB[j], rT: c.rT[j], mat: legMat,
+      }));
+
+      const leg = chain(segs);
+      leg.root.position.set(ax, 0.08, az);
+      leg.root.rotation.y = Math.atan2(-az, ax);
+
+      // pose
+      leg.pivots[0].rotation.z = 0.50;
+      leg.pivots[1].rotation.z = -1.55;
+      leg.pivots[2].rotation.z = -0.35;
+
+      crab.add(leg.root);
+      anim.legs.push({ ...leg, side, idx: ci });
+    }
+  }
+}
+
+/* — Claws — */
+{
+  for (const side of [-1, 1]) {
+    const cg = new THREE.Group();
+
+    // arm (two segments)
+    const arm = chain([
+      { len: 0.38, rB: 0.065, rT: 0.050, mat: clawMat },
+      { len: 0.32, rB: 0.055, rT: 0.042, mat: clawMat },
+    ]);
+    arm.pivots[0].rotation.z = 0.35;
+    arm.pivots[1].rotation.z = -0.45;
+    cg.add(arm.root);
+
+    // palm at end of forearm
+    const palmG = new THREE.Group();
+    palmG.position.x = 0.32;
+
+    const palmGeo = new THREE.BoxGeometry(0.24, 0.12, 0.17);
+    const pp = palmGeo.attributes.position;
+    for (let i = 0; i < pp.count; i++) {
+      const px = pp.getX(i);
+      const t = 1.0 - 0.25 * Math.max(0, px / 0.12);
+      pp.setY(i, pp.getY(i) * t);
+      pp.setZ(i, pp.getZ(i) * t);
+    }
+    palmGeo.computeVertexNormals();
+    const palm = new THREE.Mesh(palmGeo, clawMat);
+    palm.position.x = 0.12;
+    palm.castShadow = true;
+    palmG.add(palm);
+
+    // fixed finger (lower)
+    const fGeo = new THREE.BoxGeometry(0.22, 0.038, 0.09);
+    const fp2 = fGeo.attributes.position;
+    for (let i = 0; i < fp2.count; i++) {
+      const px = fp2.getX(i);
+      const t = 1.0 - 0.65 * Math.max(0, px / 0.11);
+      fp2.setY(i, fp2.getY(i) * Math.max(0.25, t));
+      fp2.setZ(i, fp2.getZ(i) * Math.max(0.25, t));
+    }
+    fGeo.computeVertexNormals();
+    const fixed = new THREE.Mesh(fGeo, tipMat);
+    fixed.position.set(0.34, -0.025, 0);
+    fixed.castShadow = true;
+    palmG.add(fixed);
+
+    // teeth on fixed finger
+    for (let i = 0; i < 3; i++) {
+      const tooth = new THREE.Mesh(
+        new THREE.ConeGeometry(0.008, 0.016, 4),
+        tipMat
+      );
+      tooth.position.set(0.26 + i * 0.05, -0.004, 0);
+      tooth.rotation.z = Math.PI;
+      palmG.add(tooth);
+    }
+
+    // moving finger (upper) with pivot
+    const fPiv = new THREE.Group();
+    fPiv.position.set(0.24, 0.045, 0);
+
+    const mGeo = new THREE.BoxGeometry(0.22, 0.038, 0.09);
+    const mp = mGeo.attributes.position;
+    for (let i = 0; i < mp.count; i++) {
+      const px = mp.getX(i);
+      const t = 1.0 - 0.65 * Math.max(0, px / 0.11);
+      mp.setY(i, mp.getY(i) * Math.max(0.25, t));
+      mp.setZ(i, mp.getZ(i) * Math.max(0.25, t));
+    }
+    mGeo.computeVertexNormals();
+    const moving = new THREE.Mesh(mGeo, tipMat);
+    moving.position.x = 0.11;
+    moving.castShadow = true;
+    fPiv.add(moving);
+
+    // teeth on moving finger
+    for (let i = 0; i < 3; i++) {
+      const tooth = new THREE.Mesh(
+        new THREE.ConeGeometry(0.008, 0.016, 4),
+        tipMat
+      );
+      tooth.position.set(0.04 + i * 0.05, -0.018, 0);
+      fPiv.add(tooth);
+    }
+
+    palmG.add(fPiv);
+    arm.pivots[1].add(palmG);
+
+    // position on body
+    const scale = side > 0 ? 1.0 : 0.85;   // slight asymmetry
+    cg.position.set(side * 0.92, 0.12, 0.88);
+    cg.rotation.y = side > 0 ? -0.35 : (Math.PI + 0.35);
+    cg.scale.setScalar(scale);
+
+    crab.add(cg);
+    anim.claws.push({ group: cg, arm, fPiv, side });
+    anim.pincers.push(fPiv);
+  }
+}
+
+/* — Mouth parts — */
+{
+  for (let i = 0; i < 3; i++) {
+    for (const s of [-1, 1]) {
+      const mp = new THREE.Mesh(tap(0.008, 0.018, 0.07, 6), shellDarkMat);
+      mp.rotation.x = -0.4;
+      mp.position.set(s * (0.04 + i * 0.035), -0.01, 1.08 + i * 0.015);
+      mp.castShadow = true;
+      crab.add(mp);
+    }
+  }
+}
+
+crab.position.y = 0.58;
+scene.add(crab);
+
+/* ───────── Environment ───────── */
+
+/* Sand floor */
+{
+  const fg = new THREE.PlaneGeometry(40, 40, 80, 80);
+  const fpos = fg.attributes.position;
+  for (let i = 0; i < fpos.count; i++) {
+    const x = fpos.getX(i), y = fpos.getY(i);
+    fpos.setZ(i,
+      Math.sin(x * 0.5) * 0.07 +
+      Math.cos(y * 0.7) * 0.05 +
+      (Math.random() - 0.5) * 0.03
+    );
+  }
+  fg.computeVertexNormals();
+  const floor = new THREE.Mesh(fg, sandMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+}
+
+/* Rocks */
+{
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x667766, roughness: 0.88 });
+  for (let i = 0; i < 10; i++) {
+    const r = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.12 + Math.random() * 0.28, 1),
+      rockMat
+    );
+    const dist = 2.5 + Math.random() * 8;
+    const ang = Math.random() * Math.PI * 2;
+    r.position.set(Math.cos(ang) * dist, 0.08, Math.sin(ang) * dist);
+    r.scale.y = 0.4 + Math.random() * 0.3;
+    r.rotation.y = Math.random() * Math.PI;
+    r.castShadow = true; r.receiveShadow = true;
+    scene.add(r);
+  }
+}
+
+/* Seaweed */
+{
+  const swMat = new THREE.MeshStandardMaterial({
+    color: 0x2a7a3a, roughness: 0.75, side: THREE.DoubleSide,
+  });
+  for (let i = 0; i < 6; i++) {
+    const dist = 3 + Math.random() * 6;
+    const ang = Math.random() * Math.PI * 2;
+    const h = 0.6 + Math.random() * 1.2;
+    const pts = [];
+    for (let j = 0; j <= 6; j++) {
+      const t = j / 6;
+      pts.push(new THREE.Vector3(
+        Math.sin(t * 2 + i) * 0.08,
+        t * h,
+        Math.cos(t * 3 + i) * 0.06
+      ));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const tube = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 10, 0.025, 6, false),
+      swMat
+    );
+    tube.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
+    tube.castShadow = true;
+    scene.add(tube);
+    // store for animation
+    tube.userData = { curve, baseX: Math.cos(ang) * dist, baseZ: Math.sin(ang) * dist, phase: i };
+  }
+}
+
+/* Bubbles */
+const BCOUNT = 90;
+const bGeo = new THREE.BufferGeometry();
+const bPos = new Float32Array(BCOUNT * 3);
+const bSpd = new Float32Array(BCOUNT);
+for (let i = 0; i < BCOUNT; i++) {
+  bPos[i * 3]     = (Math.random() - 0.5) * 20;
+  bPos[i * 3 + 1] = Math.random() * 9;
+  bPos[i * 3 + 2] = (Math.random() - 0.5) * 20;
+  bSpd[i] = 0.15 + Math.random() * 0.45;
+}
+bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+const bubbles = new THREE.Points(bGeo, new THREE.PointsMaterial({
+  color: 0xaaddff, size: 0.055, transparent: true, opacity: 0.35, sizeAttenuation: true,
+}));
+scene.add(bubbles);
+
+/* Light rays */
+{
+  const rayMat = new THREE.MeshBasicMaterial({
+    color: 0x88ccee, transparent: true, opacity: 0.035,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  for (let i = 0; i < 6; i++) {
+    const ray = new THREE.Mesh(new THREE.PlaneGeometry(0.4 + Math.random() * 0.3, 12), rayMat);
+    ray.position.set((Math.random() - 0.5) * 14, 5, (Math.random() - 0.5) * 14);
+    ray.rotation.y = Math.random() * Math.PI;
+    ray.rotation.z = (Math.random() - 0.5) * 0.25;
+    scene.add(ray);
+  }
+}
+
+/* ───────── Interaction ───────── */
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2(0, 0);
+let snapping = false, snapT = 0;
+
+function onTap(e) {
+  const ex = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
+  const ey = e.changedTouches ? e.changedTouches[0].clientY : e.clientY;
+  pointer.x = (ex / innerWidth) * 2 - 1;
+  pointer.y = -(ey / innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  if (raycaster.intersectObjects(crab.children, true).length && !snapping) {
+    snapping = true;
+    snapT = 0;
+  }
+}
+renderer.domElement.addEventListener('click', onTap);
+renderer.domElement.addEventListener('touchend', onTap);
+
+renderer.domElement.addEventListener('pointermove', e => {
+  pointer.x = (e.clientX / innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / innerHeight) * 2 + 1;
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ───────── Loop ───────── */
+const clock = new THREE.Clock();
+
+(function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), 0.05);  // cap for tab-away
+  const t = clock.getElapsedTime();
+
+  /* caustic */
+  caustic.position.x = Math.sin(t * 0.4) * 3;
+  caustic.position.z = Math.cos(t * 0.35) * 3;
+  caustic.intensity = 0.8 + Math.sin(t * 1.4) * 0.25;
+
+  /* bubbles */
+  const bp = bGeo.attributes.position;
+  for (let i = 0; i < BCOUNT; i++) {
+    let y = bp.getY(i) + bSpd[i] * dt;
+    if (y > 10) { y = -0.5; bp.setX(i, (Math.random() - 0.5) * 20); bp.setZ(i, (Math.random() - 0.5) * 20); }
+    bp.setX(i, bp.getX(i) + Math.sin(t * 0.8 + i) * 0.001);
+    bp.setY(i, y);
+  }
+  bp.needsUpdate = true;
+
+  /* crab idle */
+  crab.position.y = 0.58 + Math.sin(t * 1.1) * 0.012;
+  crab.rotation.z = Math.sin(t * 0.7) * 0.008;
+  crab.rotation.y = Math.sin(t * 0.3) * 0.02;   // gentle turn
+
+  /* eye tracking */
+  for (const eye of anim.eyes) {
+    const tx = pointer.y * 0.25 + Math.sin(t * 2.8) * 0.025;
+    const tz = -pointer.x * 0.25 * Math.sign(eye.position.x) + Math.cos(t * 2.3) * 0.02;
+    eye.rotation.x += (tx - eye.rotation.x) * 4 * dt;
+    eye.rotation.z += (tz - eye.rotation.z) * 4 * dt;
+  }
+
+  /* leg idle */
+  for (const l of anim.legs) {
+    const ph = l.idx * 1.3 + (l.side > 0 ? 0 : Math.PI);
+    const w = Math.sin(t * 1.4 + ph) * 0.07;
+    l.pivots[0].rotation.z = 0.50 + w;
+    l.pivots[1].rotation.z = -1.55 - w * 0.6;
+    l.pivots[2].rotation.z = -0.35 + w * 0.3;
+  }
+
+  /* claw idle */
+  for (const c of anim.claws) {
+    if (!snapping) {
+      const sw = Math.sin(t * 0.6 + c.side * 2) * 0.05;
+      c.arm.pivots[0].rotation.z = 0.35 + sw;
+    }
+  }
+
+  /* snap animation */
+  if (snapping) {
+    snapT += dt;
+    const cyc = Math.sin(snapT * 10) * 0.45;
+    for (const fp of anim.pincers) {
+      fp.rotation.z = Math.min(0, cyc);   // open (negative z) then close
+    }
+    for (const c of anim.claws) {
+      c.arm.pivots[0].rotation.z = 0.35 + Math.abs(Math.sin(snapT * 5)) * 0.35;
+    }
+    if (snapT > 1.8) {
+      snapping = false; snapT = 0;
+      for (const fp of anim.pincers) fp.rotation.z = 0;
+    }
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+})();
+
+/* hide loader */
+const ld = document.getElementById('loading');
+ld.style.opacity = '0';
+setTimeout(() => ld.remove(), 600);
+</script>
+</body>
+</html>
