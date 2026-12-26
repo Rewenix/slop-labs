@@ -139,6 +139,8 @@ export class ForestView {
         o.parent?.name === 'Acorns' ||
         o.material === this.m.plants ||
         o.material === this.m.details ||
+        o.material === this.m.outerLeaves ||
+        o.material === this.m.twigStrips ||
         o.name === 'Near twigs' ||
         o.name === 'Pollen' ||
         o.name === 'Falling leaves'

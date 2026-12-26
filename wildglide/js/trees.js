@@ -1,7 +1,7 @@
 import { TAU, random, lerp, clamp, smooth } from './math.js';
 import { Batch, V, vec, point, tint, tube, card, bounds } from './mesh.js';
 import { trunkAt, branchAt } from './forests.js';
-import { detailedCanopy } from './canopy.js';
+import { detailedCanopy, shootProjection } from './canopy.js';
 import { recordBark } from './bark.js';
 import { bindShoots, flexible } from './brush.js';
 const { sin, cos, hypot, min, max, abs } = Math;
@@ -38,8 +38,8 @@ const woodColor = [
   [1.02, 1.13, 0.97],
 ];
 
-// Boughs fan out from real branch tips. Cards are curved in opposing planes,
-// so the canopy has depth from the forest floor as well as from above.
+// Boughs fan out from real branch tips. Each distant silhouette uses the
+// same base, axes and scale as the shoot projected into its texture.
 function bough(b, from, a, size, lift, kind, rng, color, amount = 3) {
   for (let i = 0; i < amount; i++) {
     const angle = a + (i === 0 ? 0 : (i % 2 === 0 ? 1 : -1) * rng.r(0.44, 1.32));
@@ -54,22 +54,20 @@ function bough(b, from, a, size, lift, kind, rng, color, amount = 3) {
       .add(V(0, 1.07, 0))
       .normalize();
     const hue = tint(color, rng.r(0.82, 1.17));
-    if (b.sources) b.sources.push({ from, tip, width, hue, kind, vertex: b.weight.length });
+    const thin = rng() > 0.5;
+    if (b.sources) b.sources.push({ from, tip, width, hue, kind, thin, vertex: b.weight.length });
     card(
       b,
       from,
-      tip,
-      width,
+      vec(from).lerp(tip, shootProjection.height),
+      vec(width).multiplyScalar(shootProjection.width(kind)),
       kind,
       2,
       2,
-      tint(hue, 0.48),
-      tint(hue, 1.17),
-      0.92,
-      normal,
-      rng() > 0.5,
-      (0.052 + 0.076 * cos(angle * 4)) * size || 0.001,
-      0.89 + 0.18 * sin(angle * 7)
+      hue,
+      hue,
+      shootProjection.height,
+      normal
     );
   }
 }
@@ -391,8 +389,10 @@ export function growTrees(w, scene, mats, culler, low = false) {
     leaves = new Batch(),
     shoots = new Batch();
   const clusters = [];
+  const corner = V();
   for (const t of w.trees) {
     const box = bounds(t, 10.8, t.h * 0.5 + 6, t.h * 0.5 + 1);
+    const firstLeaf = leaves.pos.length;
     leaves.sources = [];
     shoots.sprays = [];
     clusters.push({ tree: t, sources: leaves.sources, sprays: shoots.sprays });
@@ -411,19 +411,18 @@ export function growTrees(w, scene, mats, culler, low = false) {
     batch.part(box, 35);
     distantBark(batch, t, c);
     batch.part(box, -35);
-    // At range keep the silhouettes of the larger sprays and omit their
-    // inner folds. The alternate indices use the very same vertex buffer.
-    const threshold = low ? 42 : 53;
-    leaves.part(box, threshold);
-    for (let i = 0; i < leaves.sources.length; i += 2) {
-      const { vertex: v } = leaves.sources[i];
-      leaves.quad(v, v + 1, v + 5, v + 4);
+    // Fit the tilted silhouettes themselves, including their full sway.
+    // Several long sprays reach beyond the bounds of their parent wood.
+    const canopyBox = box.clone().makeEmpty();
+    for (let i = firstLeaf; i < leaves.pos.length; i += 3) {
+      canopyBox.expandByPoint(corner.fromArray(leaves.pos, i));
     }
-    leaves.part(box, -threshold);
-    shoots.part(box, 29);
+    leaves.part(canopyBox.expandByScalar(0.12));
+    shoots.part(box);
   }
   bark.forEach((batch, j) => bindShoots(batch, batch.mesh(scene, mats.tree[j], true, true, culler)));
-  leaves.mesh(scene, mats.leaves, true, true, culler).renderOrder = 2;
+  const atlas = leaves.mesh(scene, mats.leaves, true, true, culler);
+  atlas.renderOrder = 2;
   const sprigs = shoots.mesh(scene, mats.plants, false, true, culler);
   sprigs.renderOrder = 3;
   bindShoots(shoots, sprigs);
@@ -465,5 +464,5 @@ export function growTrees(w, scene, mats, culler, low = false) {
   }
   const backdrop = distant.mesh(scene, mats.distant);
   backdrop.renderOrder = 4;
-  return detailedCanopy(scene, clusters, mats, low);
+  return detailedCanopy(scene, clusters, mats, low, culler?.frustum, atlas.geometry);
 }

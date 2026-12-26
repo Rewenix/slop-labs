@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 import { Brush } from './brush.js';
+import { canopyRanges, shootProjection } from './canopy.js';
 
 // Shared by the small foliage meshes and the leaves blowing across a trail.
 // The displaced volume follows the squirrel, independent of the look angle.
@@ -26,6 +27,28 @@ const vertex = /* glsl */ `
   attribute float weight;
   uniform float seconds;
   ${contact}
+  #if defined(SHOOT) || defined(BOUGH)
+    uniform vec4 leafRange;
+    float shootDistance(vec3 center, float len) {
+      return distance(cameraPosition,center)+1.5-.5*len;
+    }
+    float distant(float d){
+      // Start handing pixels to the atlas only after the leaves have
+      // moved most of the way to their matching projections.
+      float start=mix(leafRange.x,leafRange.y,.48);
+      return clamp((d-start)/(leafRange.y-start),0.,1.);
+    }
+    vec3 sway(vec3 center,float t) {
+      return vec3(.069,.029,.041)*t*sin(center.z*.68+center.x*.34+seconds*1.76);
+    }
+  #endif
+  #if defined(BOUGH) || (defined(SPRIG) && defined(OUTER))
+    varying float coverage;
+    varying vec3 projected;
+  #endif
+  #ifdef BOUGH
+    attribute vec4 shoot;
+  #endif
   #ifdef SHOOT
     attribute vec3 curve;
     attribute vec3 knot;
@@ -33,6 +56,9 @@ const vertex = /* glsl */ `
     uniform vec3 brushElbows[2];
     #ifdef SPRIG
       attribute vec4 petiole;
+      #if !defined(ECONOMY) && !defined(OUTER)
+        attribute float curl;
+      #endif
     #endif
     // Both knots of a twig have to go around the same side of each
     // limb. Project them onto a common plane tangent to the capsule.
@@ -54,15 +80,19 @@ const vertex = /* glsl */ `
     vec3 bendAt(vec3 joint) {
       vec3 node=(instanceMatrix*vec4(joint,1.)).xyz;
       float along=clamp(joint.z,0.,1.);
-      node+=curve*(along*(1.-along));
+      #ifndef OUTER
+        node+=curve*(along*(1.-along));
+      #endif
       node+=vec3(.055,.016,.028)*along*sin(node.z*.68+node.x*.34+seconds*1.76);
-      if(distance(brushEye,node)<1.4) {
-        vec3 root=instanceMatrix[3].xyz;
-        node=slide(node,root,brushEye,brushBody,.369);
-        for(int i=0;i<2;i++){
-          node=slide(node,root,brushPalms[i],brushElbows[i],.108);
+      #ifndef OUTER
+        if(distance(brushEye,node)<1.4) {
+          vec3 root=instanceMatrix[3].xyz;
+          node=slide(node,root,brushEye,brushBody,.369);
+          for(int i=0;i<2;i++){
+            node=slide(node,root,brushPalms[i],brushElbows[i],.108);
+          }
         }
-      }
+      #endif
       return node;
     }
   #endif
@@ -75,19 +105,69 @@ const vertex = /* glsl */ `
     pos=position;
     N=normal;
     tint=color;
+    #ifdef BOUGH
+      float d=shootDistance(shoot.xyz,abs(shoot.w));
+      // Mirrors omit individual leaves and retain their silhouettes.
+      coverage=distance(cameraPosition,brushEye)>.001 ? 1. : distant(d);
+      if(shoot.w<0.) {
+        #ifdef ECONOMY
+          coverage*=1.-smoothstep(24.,38.,d);
+        #else
+          coverage*=1.-smoothstep(40.,61.,d);
+        #endif
+      }
+      if(coverage<=.001) {
+        gl_Position=vec4(0.,0.,2.,1.);
+        return;
+      }
+      projected=pos;
+      pos+=sway(shoot.xyz,weight);
+      tint*=vec3(1.34,1.14,1.);
+    #endif
     #ifdef SHOOT
       N=normalize(mat3(instanceMatrix)*normal);
+      float len=length(instanceMatrix[2].xyz);
+      vec3 center=instanceMatrix[3].xyz+.5*instanceMatrix[2].xyz;
+      float range=shootDistance(center,len);
+      float flatten=smoothstep(leafRange.w,leafRange.y-.75,range);
       #ifdef SPRIG
         vec3 node=mix(bendAt(knot),bendAt(petiole.xyz),petiole.w);
         vec3 base=mix(knot,petiole.xyz,petiole.w);
-        float size=min(1.,3.05/length(instanceMatrix[2].xyz));
-        pos=node+mat3(instanceMatrix)*((position-base)*size);
-        tint*=instanceColor;
-        if(weight>0. && distance(brushEye,pos)<1.3) {
-          pos+=weight*2.15*leafPush(awayFromBody(pos),.43);
-        }
+        float d=distance(cameraPosition,node);
+        float size=min(1.,3.05/len);
+        #ifdef ECONOMY
+          float fill=min(LEAF_SPREAD,5.1/len);
+        #else
+          float fill=min(LEAF_SPREAD,4.4/len);
+        #endif
+        float mid=smoothstep(3.,leafRange.x,d);
+        size=mix(size,fill,mid);
+        N=normalize(mix(N,vec3(0.,1.,0.),.24*mid));
+        vec3 blade=position-base;
+        #if !defined(ECONOMY) && !defined(OUTER)
+          blade.y-=curl*smoothstep(leafRange.z,leafRange.w,range);
+        #endif
+        pos=node+mat3(instanceMatrix)*(blade*size);
+        tint*=instanceColor*mix(vec3(1.),vec3(1.34,1.14,1.),mid);
+        #ifndef OUTER
+          if(weight>0. && distance(brushEye,pos)<1.3) {
+            pos+=weight*2.15*leafPush(awayFromBody(pos),.43);
+          }
+        #endif
+      #elif defined(STRIP)
+        vec3 flatStem=(instanceMatrix*vec4(position.x,0.,position.z,1.)).xyz+sway(center,position.z);
+        vec3 node=mix(bendAt(position),flatStem,flatten);
+        vec3 ray=cameraPosition-node;
+        vec3 side=cross(ray,N);
+        side/=max(.001,length(side));
+        float width=smoothstep(leafRange.z,leafRange.w-1.,range)*(1.-distant(range));
+        float r=max(abs(weight)*len,length(ray)*.00078);
+        pos=node+side*(sign(weight)*r*width);
+        N=ray/max(.001,length(ray));
       #else
-        pos=bendAt(knot)+mat3(instanceMatrix)*(position-knot);
+        vec3 node=bendAt(knot);
+        float width=1.-smoothstep(leafRange.z+1.,leafRange.w,range);
+        pos=node+mat3(instanceMatrix)*(position-knot)*width;
       #endif
     #endif
     #ifdef GROUND_COVER
@@ -99,11 +179,26 @@ const vertex = /* glsl */ `
         pos+=min(1.,weight*2.7)*vec3(push.x,-length(push)*.64,push.z);
       }
     #endif
-    #ifdef WIND
-      float breeze=.60*sin(pos.x*.29+pos.z*.24+seconds*1.65)
-                 +.25*sin(pos.z*.78-pos.y*.91+seconds*3.1)
-                 +.15*cos(pos.x*1.34+pos.y*1.7+seconds*4.5);
+    #if defined(WIND) && !defined(BOUGH)
+      #ifdef SPRIG
+        vec3 sampleAt=node;
+      #else
+        vec3 sampleAt=pos;
+      #endif
+      float breeze=.60*sin(sampleAt.x*.29+sampleAt.z*.24+seconds*1.65)
+                 +.25*sin(sampleAt.z*.78-sampleAt.y*.91+seconds*3.1)
+                 +.15*cos(sampleAt.x*1.34+sampleAt.y*1.7+seconds*4.5);
       pos+=vec3(.12,.046,.039)*weight*breeze;
+    #endif
+    #if defined(OUTER) && defined(SPRIG)
+      // Use the same XZ projection as the baked texture, down to the
+      // petiole and the motion of the tip. Leave close foliage fully 3D.
+      vec3 plane=base+blade*LEAF_SPREAD;
+      projected=(instanceMatrix*vec4(plane.x,0.,plane.z,1.)).xyz;
+      pos=mix(pos,projected+sway(center,plane.z),flatten);
+      vec3 flatN=normalize(instanceMatrix[2].xyz/len+vec3(0.,1.07,0.));
+      N=normalize(mix(N,flatN,flatten));
+      coverage=distant(range);
     #endif
     tex=uv;
     mask=weight;
@@ -240,22 +335,33 @@ const foliage =
   common +
   /* glsl */ `
   uniform sampler2D baseTex;
+  #if defined(BOUGH) || (defined(SPRIG) && defined(OUTER))
+    varying float coverage;
+    varying vec3 projected;
+  #endif
   void main() {
     vec4 leaf=texture2D(baseTex,tex);
-    float alpha=leaf.a;
     vec3 view=cameraPosition-pos;
     float d=length(view);
-    #ifdef BOUGH
-      // The broad billboard gives way to individual 3D leaves at this range.
-      vec3 plane=normalize(cross(dFdx(pos),dFdy(pos)));
-      float edge=abs(dot(plane,view/d));
-      alpha*=smoothstep(3.21,6.65,d);
-      alpha*=mix(smoothstep(.04,.31,edge),1.,smoothstep(4.,8.,d));
+    #if defined(SPRIG) || defined(BOUGH)
+      // Fine needles lose coverage as their texture is minified.
+      if(leaf.a<mix(.366,.185,smoothstep(5.,15.,d)))discard;
+    #else
+      if(leaf.a<.366)discard;
     #endif
-    #ifdef SPRIG
-      alpha*=1.-smoothstep(5.89,7.44,d);
+    #if defined(BOUGH) || (defined(SPRIG) && defined(OUTER))
+      // The same points on the two representations share a coverage mask.
+      float rank=.5;
+      if(coverage>.001 && coverage<.999){
+        float grain=.64*noise(projected.xy*5.7+projected.z*.67)+.36*noise(projected.zy*8.6);
+        rank=smoothstep(.1,.9,grain);
+      }
+      #ifdef BOUGH
+        if(rank>=coverage)discard;
+      #else
+        if(rank<coverage)discard;
+      #endif
     #endif
-    if(alpha<.366)discard;
     vec3 n=normalize(N);
     float back=pow(max(0.,dot(-view/d,lightDir)),4.);
     #ifdef IMPOSTOR
@@ -263,10 +369,11 @@ const foliage =
     #else
       float w;
       #ifdef ECONOMY
-        w=d>28. ? .56 : canopy(pos+lightDir*.13);
+        const vec2 fade=vec2(23.,31.);
       #else
-        w=d>50. ? .56 : canopy(pos+lightDir*.13);
+        const vec2 fade=vec2(42.,54.);
       #endif
+      w=d>fade.y ? .56 : mix(canopy(pos+lightDir*.13),.56,smoothstep(fade.x,fade.y,d));
       float side=dot(n,lightDir);
       vec3 base=leaf.rgb;
       #if defined(BOUGH) || defined(SPRIG)
@@ -331,7 +438,8 @@ export async function makeTextures(renderer, low) {
   const mats = ['oak', 'pine', 'ash', 'maple', 'stone', 'moss', 'leaves', 'path'];
   await Promise.all(
     [...mats, ...mats.map((k) => k + '-n'), 'sky', 'boughs', 'plants', 'woodline'].map(async (key) => {
-      const t = await loader.loadAsync(new URL('../art/' + key + '.webp', import.meta.url).href);
+      const file = low && key === 'boughs' ? 'boughs-low' : key;
+      const t = await loader.loadAsync(new URL('../art/' + file + '.webp', import.meta.url).href);
       if (low) {
         // Most mobile views are fill-limited. Bound resident texture memory
         // while reserving the highest density for the bark under the paws.
@@ -378,6 +486,7 @@ export function woodlandMaterials(map, textures, sun, low) {
     shadowSize: { value: sun.shadow.mapSize.x },
     shadows: { value: null },
     season: { value: map.id },
+    leafRange: { value: canopyRanges(low) },
     brushEye: { value: brush.eye },
     brushBody: { value: brush.body },
     brushTrail: { value: brush.tail },
@@ -405,14 +514,18 @@ export function woodlandMaterials(map, textures, sun, low) {
       undergrowth: { value: textures.moss },
     });
   }
-  function green(key, flag) {
+  function green(key, flag, outer = false) {
     const m = make(
       foliage,
       flag === 'IMPOSTOR' ? { IMPOSTOR: 1 } : { WIND: 1, [flag]: 1 },
       { baseTex: { value: textures[key] } },
       T.DoubleSide
     );
-    if (flag === 'SPRIG') m.defines.SHOOT = 1;
+    if (flag === 'SPRIG') {
+      m.defines.SHOOT = 1;
+      m.defines.LEAF_SPREAD = shootProjection.spread(low);
+    }
+    if (outer) m.defines.OUTER = 1;
     // The automatic static depth pass uses this same atlas silhouette.
     m.map = textures[key];
     m.alphaTest = 0.78;
@@ -427,7 +540,9 @@ export function woodlandMaterials(map, textures, sun, low) {
     leaves: green('boughs', 'BOUGH'),
     plants: green('plants', 'GROUND_COVER'),
     details: green('plants', 'SPRIG'),
+    outerLeaves: green('plants', 'SPRIG', true),
     twigs: make(twig, { SHOOT: 1 }, {}),
+    twigStrips: make(twig, { SHOOT: 1, STRIP: 1, OUTER: 1 }, {}, T.DoubleSide),
     distant: green('woodline', 'IMPOSTOR'),
     floor: make(
       terrain,

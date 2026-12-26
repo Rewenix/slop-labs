@@ -32,7 +32,8 @@ The tests cover movement, grip and branch transfers, predator behavior,
 collision geometry, animated animal models and complete routes through
 all three forests. The grip tests compare the skinned paws and forearms
 against the bark geometry during turns, steps and fork transfers. The
-foliage tests check close contact, recovery and canopy visibility. Route
+foliage tests check close contact, recovery, visibility in dense crowns,
+and matching leaf positions across detail levels and texture tiles. Route
 tests reproduce normal keyboard and analog stick inputs. These tests run
 without a WebGL context.
 
@@ -70,6 +71,10 @@ finished WebP files are already included in the repository.
   The input directory holds the diffuse and alpha JPEGs for
   `island_tree_01_leaves`, `nettle_plant`, `fir_tree_01_twig` and `fern_02`
   with suffixes `_diff_1k.jpg` and `_alpha_1k.jpg`.
+- `node .tools/botany.cjs --canopy` rebuilds just the two distant canopy
+  textures from the existing `art/plants.webp`. Run this after changing
+  shoot geometry or its projection in `js/canopy.js` so the leaf and twig
+  positions match on both sides of the distance transition.
 
 See `../credits.txt` and `../art/landmark-credits.txt` for asset sources
 and licenses.

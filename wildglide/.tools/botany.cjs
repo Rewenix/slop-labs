@@ -313,7 +313,98 @@ async function atlas(tiles, n, size, name) {
   const t = sharp(a.toBuffer('image/png')).webp({ quality: 85, alphaQuality: 85, effort: 5 });
   await t.toFile('art/' + name + '.webp');
 }
+
+// Project the actual game mesh along its local Y axis. Preserve the plant
+// texture, orientation, tint and attachment point of every individual leaf.
+function projectShoot(g, image, { leaves, lines }, profile, kind, low, size) {
+  const scale = profile.spread(low);
+  const width = profile.width(kind);
+  // Match the inset UVs of card() in mesh.js.
+  const x = (u) => size * (0.5 + (0.992 * u) / width);
+  const y = (t) => size * (0.996 - (0.992 * t) / profile.height);
+  g.save();
+  g.translate((kind % 2) * size, Math.floor(kind / 2) * size);
+  g.beginPath();
+  g.rect(0, 0, size, size);
+  g.clip();
+  const { position: stem, weight } = lines.attributes;
+  g.strokeStyle = '#4b3521';
+  g.lineCap = 'round';
+  for (let j = 0; j < lines.index.count; j += 6) {
+    const i = lines.index.getX(j);
+    g.lineWidth = (Math.max(0.005, 2 * weight.getX(i + 1)) * size) / profile.height;
+    g.beginPath();
+    g.moveTo(x(stem.getX(i)), y(stem.getZ(i)));
+    g.lineTo(x(stem.getX(i + 2)), y(stem.getZ(i + 2)));
+    g.stroke();
+  }
+  const { position, petiole, knot, uv, color } = leaves.attributes;
+  function project(i, axis) {
+    const mix = petiole.getW(i);
+    const base = knot.getComponent(i, axis) * (1 - mix) + petiole.getComponent(i, axis) * mix;
+    return base + (position.getComponent(i, axis) - base) * scale;
+  }
+  const stride = low ? 4 : 6;
+  const order = Array.from({ length: position.count / stride }, (_, i) => i * stride);
+  order.sort((a, b) => project(a, 1) - project(b, 1));
+  const point = (i) => [x(project(i, 0)), y(project(i, 2))];
+  for (const i of order) {
+    // The texture may be mirrored on the stem. Locate its bottom left,
+    // bottom right and top left corners to recover the affine transform.
+    const left = i + (uv.getX(i) > uv.getX(i + 1) ? 1 : 0);
+    const right = i + (left === i ? 1 : 0);
+    const tip = left + stride - 2;
+    const [x0, y0] = point(left),
+      [x1, y1] = point(right),
+      [x2, y2] = point(tip);
+    const sx = uv.getX(left) * image.width,
+      sy = (1 - uv.getY(tip)) * image.height;
+    const sw = (uv.getX(right) - uv.getX(left)) * image.width,
+      sh = (uv.getY(tip) - uv.getY(left)) * image.height;
+    const n = 144;
+    const blade = canvas(n),
+      c = ctx(blade);
+    c.drawImage(image, sx, sy, sw, sh, 0, 0, n, n);
+    const tex = c.getImageData(0, 0, n, n),
+      px = tex.data;
+    const top = color.getX(tip),
+      base = color.getX(left);
+    for (let row = 0; row < n; row++) {
+      const tone = (top + ((base - top) * row) / (n - 1)) ** 0.45;
+      for (let j = row * n * 4; j < (row + 1) * n * 4; j += 4) {
+        px[j] *= tone;
+        px[j + 1] *= tone;
+        px[j + 2] *= tone;
+        px[j + 3] *= 1.14;
+      }
+    }
+    c.putImageData(tex, 0, 0);
+    g.save();
+    g.transform((x1 - x0) / n, (y1 - y0) / n, (x0 - x2) / n, (y0 - y2) / n, x2, y2);
+    g.drawImage(blade, 0, 0);
+    g.restore();
+  }
+  g.restore();
+}
+
+async function canopy() {
+  const { makeShoot, shootProjection } = await import('../js/canopy.js');
+  const image = await loadImage('art/plants.webp');
+  for (const low of [false, true]) {
+    const size = low ? 768 : 1024;
+    const sheet = canvas(size * 2);
+    for (let kind = 0; kind < 4; kind++) {
+      projectShoot(ctx(sheet), image, makeShoot(kind, low), shootProjection, kind, low, size);
+    }
+    await sharp(sheet.toBuffer('image/png'))
+      .resize(size, size)
+      .webp({ quality: 90, alphaQuality: 96, effort: 5 })
+      .toFile(low ? 'art/boughs-low.webp' : 'art/boughs.webp');
+  }
+}
+
 (async () => {
+  if (src === '--canopy') return canopy();
   const oak = makeSet(
     await botanical('island_tree_01_leaves', [
       [1, 2, 37, 110],
@@ -353,7 +444,6 @@ async function atlas(tiles, n, size, name) {
   );
   const mapleSet = makeSet([maple()], 1.02);
   const branches = [makeBough(oak, 0), makeBough(ash, 1), makeBough(pine, 2), makeBough(mapleSet, 3)];
-  await atlas(branches, 2, 768, 'boughs');
   await atlas(
     [
       makeGrass(),
@@ -373,6 +463,7 @@ async function atlas(tiles, n, size, name) {
     384,
     'plants'
   );
+  await canopy();
   await atlas(
     branches.map((b, k) => forestTree(b, k === 2, k)),
     2,

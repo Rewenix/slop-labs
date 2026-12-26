@@ -1,9 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DirectionalLight, Group, Matrix4, MeshBasicMaterial } from '../vendor/three.module.min.js';
+import {
+  DirectionalLight,
+  Frustum,
+  Group,
+  Matrix4,
+  MeshBasicMaterial,
+  PerspectiveCamera,
+} from '../vendor/three.module.min.js';
 import { Batch, V } from '../js/mesh.js';
 import { Brush, bindShoots, flexible, moveShoot } from '../js/brush.js';
-import { detailedCanopy } from '../js/canopy.js';
+import { canopyRanges, detailedCanopy, makeShoot, shootProjection } from '../js/canopy.js';
 import { woodlandMaterials } from '../js/materials.js';
 
 // Real branch endpoints come from the physics world as plain coordinates.
@@ -12,6 +19,131 @@ const shoot = () => ({
   tip: V(1, 2, 4),
   width: V(0.47, 0, 0),
   hue: [0.8, 1, 0.6],
+});
+
+test('a camera turn in a dense crown keeps every visible shoot, even above the old instance caps', () => {
+  for (const low of [true, false]) {
+    const scene = new Group(),
+      mat = new MeshBasicMaterial();
+    const camera = new PerspectiveCamera(72, 1.8, 0.03, 80);
+    const frustum = new Frustum();
+    const sources = [];
+    for (const [z, n] of [
+      [-5, 240],
+      [5, 192],
+    ]) {
+      for (let i = 0; i < n; i++) {
+        const x = (i % 16) * 0.1 - 0.8;
+        const y = Math.floor(i / 16) * 0.07 - 0.5;
+        sources.push({ ...shoot(), from: { x, y, z }, tip: V(x, y + 1, z) });
+      }
+    }
+    const tick = detailedCanopy(
+      scene,
+      [{ tree: { kind: 0, x: 0, z: 0 }, sources, sprays: [] }],
+      { details: mat, twigs: mat },
+      low,
+      frustum
+    );
+    const leaves = scene.getObjectByName('Near leaves');
+    const twigs = scene.getObjectByName('Near twigs');
+    for (const [yaw, z, n] of [
+      [0, -5, 240],
+      [Math.PI, 5, 192],
+      [0, -5, 240],
+    ]) {
+      camera.rotation.y = yaw;
+      camera.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(
+        new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      );
+      tick(camera.position);
+      assert.equal(leaves.count, n);
+      assert.equal(twigs.count, n);
+      assert.equal(leaves.instanceMatrix.updateRanges[0].count, 16 * n);
+      const m = new Matrix4();
+      for (let i = 0; i < n; i++) {
+        leaves.getMatrixAt(i, m);
+        assert.equal(m.elements[14], z);
+      }
+    }
+  }
+});
+
+test('near and middle distance leaves share one pose and never leave a gap between scans', () => {
+  for (const low of [true, false]) {
+    const scene = new Group(),
+      mat = new MeshBasicMaterial();
+    const q = { ...shoot(), tip: V(1, 2, 6), width: V(1.5, 0, 0) };
+    const tick = detailedCanopy(
+      scene,
+      [{ tree: { kind: 0, x: 1, z: 3 }, sources: [q], sprays: [] }],
+      { details: mat, twigs: mat },
+      low
+    );
+    const near = scene.getObjectByName('Near leaves');
+    const outer = scene.getObjectByName('Canopy leaves');
+    const { x: start, y: end, w: fold } = canopyRanges(low);
+    assert.ok(start >= (low ? 10 : 14) && end - start >= 8);
+    const distances = [
+      end + 1.6,
+      end + 0.55,
+      end - 0.01,
+      start,
+      fold + 0.01,
+      fold - 0.01,
+      7.5,
+      6.65,
+      5,
+      4.6,
+      4,
+      3,
+    ];
+    const expected = new Matrix4().makeScale(3, 3, 3).setPosition(1, 2, 3);
+    for (const d of [...distances, ...distances.toReversed()]) {
+      tick(V(1 + d, 2, 4.5));
+      assert.equal(near.count + outer.count, d >= end ? 0 : 1);
+      if (d >= end) continue;
+      const mesh = d < fold ? near : outer;
+      assert.equal(mesh.count, 1);
+      const actual = new Matrix4();
+      mesh.getMatrixAt(0, actual);
+      assert.deepEqual(actual.elements, expected.elements);
+      assert.deepEqual(Array.from(mesh.instanceColor.array.slice(0, 3)), q.hue.map(Math.fround));
+    }
+  }
+});
+
+test('all four leaf templates fit their distant projections and keep their knots as the folds flatten', () => {
+  for (const low of [true, false])
+    for (let kind = 0; kind < 4; kind++) {
+      const { leaves, outer } = makeShoot(kind, low);
+      const { position, petiole, knot, weight, color, curl } = leaves.attributes;
+      for (const key of ['position', 'petiole', 'knot', 'normal', 'uv', 'weight', 'color']) {
+        assert.equal(leaves.attributes[key], outer.attributes[key]);
+      }
+      const stride = low ? 4 : 6;
+      assert.equal(outer.index.count, (position.count / stride) * 6);
+      for (let i = 0; i < position.count; i++) {
+        const base = V()
+          .fromBufferAttribute(knot, i)
+          .lerp(V().fromBufferAttribute(petiole, i), petiole.getW(i));
+        const projected = base.lerp(V().fromBufferAttribute(position, i), shootProjection.spread(low));
+        assert.ok(Math.abs(projected.x) < shootProjection.width(kind) / 2);
+        assert.ok(projected.z >= 0 && projected.z < shootProjection.height);
+        if (!low && (i % stride === 2 || i % stride === 3)) {
+          const middle = V().fromBufferAttribute(position, i);
+          middle.y -= curl.getX(i);
+          const flat = V()
+            .fromBufferAttribute(position, i - 2)
+            .lerp(V().fromBufferAttribute(position, i + 2), 0.5);
+          assert.ok(middle.distanceTo(flat) < 1e-6);
+          for (const a of [weight, color]) {
+            assert.ok(Math.abs(a.getX(i) - 0.5 * (a.getX(i - 2) + a.getX(i + 2))) < 1e-6);
+          }
+        }
+      }
+    }
 });
 
 test('a close shoot stays joined to the branch as the camera crosses its spine', () => {
