@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Red rock crab | Crabench Sonnet 5.6</title>
+  <meta name="description" content="An interactive 3D red rock crab on a wet beach, built with Three.js. It walks, grazes, feeds and defends itself.">
+  <meta name="theme-color" content="#d9c3a0">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A6%80%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js"
+      }
+    }
+  </script>
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <canvas id="scene" role="img" aria-label="A red rock crab standing on a wet sandy beach, in 3D"></canvas>
+
+  <header class="plate">
+    <a href="../">← Slop Labs</a>
+    <h1>Red rock crab</h1>
+    <p class="latin">Cancer productus</p>
+    <p class="status" id="status" aria-live="polite">Resting</p>
+  </header>
+
+  <svg id="leaders" aria-hidden="true"></svg>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="tip" hidden></div>
+
+  <div class="dock">
+    <p class="hint" id="hint">Tap the sand to send the crab there. Tap the crab to provoke it. Drag to look around.</p>
+    <div class="controls" role="group" aria-label="Crab controls">
+      <button type="button" data-action="feed" title="Drop a shrimp (F)">Feed</button>
+      <button type="button" data-action="snap" title="Snap both claws (space)">Snap claws</button>
+      <button type="button" data-action="display" title="Startle it; twice to make it back off (T)">Provoke</button>
+      <button type="button" data-action="wander" aria-pressed="true" title="Let it roam on its own">Wander</button>
+      <button type="button" data-action="labels" aria-pressed="false" title="Label the anatomy (L)">Name parts</button>
+      <button type="button" data-action="reset" title="Recentre the camera (R)">Reset view</button>
+    </div>
+  </div>
+
+  <div id="loading">Waiting for the tide to go out…</div>
+  <noscript><p class="noscript">This experiment needs JavaScript.</p></noscript>
+</body>
+</html>
