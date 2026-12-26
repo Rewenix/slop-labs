@@ -199,9 +199,12 @@ function handover(m, from, to, body) {
   const t = m.fraction;
   const first = m.lead || 1;
   const weight = (u) => lerp(from.kind === 'branch' ? 1 : 0, to.kind === 'branch' ? 1 : 0, u);
-  const progress = (side) => (side === first ? smooth(0.055, 0.48, t) : smooth(0.52, 0.945, t));
-  const hand = (side) => {
-    const u = progress(side);
+  const progress = (side, hind) => {
+    if (hind) return side === first ? smooth(0.35, 0.69, t) : smooth(0.66, 0.99, t);
+    return side === first ? smooth(0.055, 0.48, t) : smooth(0.52, 0.945, t);
+  };
+  const hand = (side, hind) => {
+    const u = progress(side, hind);
     if (u === 0) return from;
     if (u === 1) return to;
     return {
@@ -219,13 +222,14 @@ function handover(m, from, to, body) {
     ...body,
     transfer: true,
     from,
+    to,
     branchWeight: weight(t),
     kind: t > 0.5 ? to.kind : from.kind,
     id: m,
     hand,
     sample: (a = 0, w = 0) => hand(w > 0 ? 1 : -1).sample(a, w),
-    lift(side) {
-      const u = progress(side);
+    lift(side, hind) {
+      const u = progress(side, hind);
       return 4 * u * (1 - u);
     },
   };
@@ -233,7 +237,7 @@ function handover(m, from, to, body) {
 
 // Grip locations are expressed in the body's frame, never in the player's
 // view frame. Sample the actual triangles so the claws follow knots and ridges.
-export function gripSurface(p) {
+export function gripSurface(p, fullBody = false) {
   const m = p.mount;
   if (m?.fork) {
     const from = onLimb(m.source, m.sourceAlong, m.sourceOrbit, m.sourceDir);
@@ -243,14 +247,32 @@ export function gripSurface(p) {
   if (p.mode === 'cling') return onLimb(p.branch, p.along, p.orbit, p.direction);
   if (p.mode !== 'climb' || !p.tree) return null;
   const { tree: t, h, theta } = p;
-  if (m?.cling) {
+  // The upright shortcut still needs a continuous turn for the spine
+  // and tail. The first-person hands use the nearest hold on that route.
+  if (m && (m.cling || fullBody)) {
     // The torso is travelling along the path. Keep both sets of holds
     // fixed in bark coordinates until each wrist actually lets go.
     const from = onTrunk(t, m.startH, m.startTheta);
     const to = onLimb(m.limb, m.along, m.angle, 1);
-    return handover(m, from, to, between(from, to, m.fraction));
+    const body = between(from, to, m.fraction);
+    if (fullBody && m.path) {
+      // The shortest line from one hold to the next may run through a
+      // branch. Follow the collision-tested path around it. In transit,
+      // roll about the middle of the upright movement capsule, then
+      // settle onto the new surface as the last paw finds purchase.
+      const u = m.fraction;
+      const middle = new Vector3().copy(p).addScaledVector(up, 0.31).addScaledVector(body.normal, -0.25);
+      body.point
+        .copy(p)
+        .addScaledVector(from.point.clone().sub(m.path[0].point), 1 - u)
+        .addScaledVector(to.point.clone().sub(m.path.at(-1).point), u)
+        .lerp(middle, smooth(0, 0.33, u) * smooth(1, 0.67, u));
+    }
+    return handover(m, from, to, body);
   }
-  const from = onTrunk(t, h, theta);
+  // Keep the rear paws above ground when resting at the flared roots.
+  const height = fullBody && !m ? max(h, p.ground - t.y + 0.435) : h;
+  const from = onTrunk(t, height, theta);
   if (!m) return from;
   const hold = nearestHold(m.limb, { x: p.x, y: p.y + 0.31, z: p.z }, 1);
   const trunk = trunkAt(t, h);

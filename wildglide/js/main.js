@@ -20,6 +20,7 @@ const settings = {
   muted: false,
   hints: true,
   practice: false,
+  thirdPerson: false,
   sensitivity: 1,
   quality: 'auto',
   reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -41,9 +42,11 @@ const sound = new ForestSound(settings);
 const controls = new Controls(settings, {
   playing: () => state === 'play',
   player: () => game?.p,
+  cameraArm: () => (settings.thirdPerson && view?.chase?.ready ? view.chase.arm : null),
   grounded: () => game?.p.mode === 'ground',
   pause,
   mute,
+  camera: switchCamera,
 });
 const hud = new Hud(controls, settings);
 populateIcons();
@@ -80,6 +83,19 @@ function soundLabel() {
   const off = settings.muted || settings.volume <= 0;
   replaceGlyph('.sound', off ? 'mute' : 'sound', off ? 'Enable sound' : 'Mute sound');
 }
+function cameraLabel() {
+  const third = settings.thirdPerson;
+  $('aim').hidden = third;
+  $('cameraToggle').setAttribute('aria-pressed', third);
+  $('cameraToggle').title = third ? 'Switch to first person (V)' : 'Switch to third person (V)';
+  $('world').setAttribute('aria-label', (third ? 'Third' : 'First') + '-person forest view');
+}
+function switchCamera() {
+  settings.thirdPerson = !settings.thirdPerson;
+  cameraLabel();
+  sound.play('click');
+  save();
+}
 function mute() {
   sound.unlock();
   if (settings.volume === 0) {
@@ -109,11 +125,14 @@ async function fullscreen() {
 }
 function guide() {
   const touch = controls.touch;
+  $('guideCamera').innerHTML =
+    (touch ? 'Tap the <strong>camera</strong>' : 'Press <strong>V</strong>') +
+    ' to switch between first and third person.';
   $('guideMove').innerHTML = touch
-    ? 'Move with the <strong>left stick</strong>, drag to look. Run into a trunk to climb. Tap <strong>Fork</strong> to crawl onto a branch. Tap <strong>Grip</strong> while walking. Push sideways to circle under it, <strong>Top</strong> or <strong>Walk</strong> to stand.'
-    : 'Move with <strong>WASD</strong>, sprint with Shift and look with the mouse or arrows. Run into a trunk to climb. Press <strong>E</strong> to grip a branch or follow a fork. Crawl with <strong>W/S</strong> and circle underneath with <strong>A/D</strong>. Press <strong>C</strong> to walk or grip.';
+    ? 'Move with the <strong>left stick</strong>, drag to look. Run up a trunk. Tap <strong>Fork</strong> or <strong>Grip</strong> to cling to a branch. Slide sideways to circle. Tap <strong>Top</strong> or <strong>Walk</strong> to stand.'
+    : 'Use <strong>WASD</strong> to move, Shift to sprint and the mouse or arrows to look. Run up a trunk. Press <strong>E</strong> to grip or follow a fork, <strong>W/S</strong> to crawl, <strong>A/D</strong> to circle and <strong>C</strong> to walk or grip.';
   $('guideJump').innerHTML = touch
-    ? 'Tap <strong>Jump</strong> to leap. Hold and drag the button to glide and steer. Push forward to dive, pull back to slow down.'
+    ? 'Tap <strong>Jump</strong> to leap. Hold and drag to glide and steer. Push forward to dive, pull back to slow down.'
     : 'Tap <strong>Space</strong> to leap. Hold it to glide. Look to steer, bank with <strong>A/D</strong>, dive with <strong>W</strong> or slow down with <strong>S</strong>.';
   $('guideHide').innerHTML = touch
     ? 'Pass close to hanging or fallen acorns. Carry up to three. Tap <strong>Hide</strong> by a hollow. Tap the <strong>eye</strong> to scout.'
@@ -376,6 +395,7 @@ $('settings').addEventListener('input', (e) => {
     view?.resize();
   }
   if (n.id === 'reduced') $('dust').hidden = settings.reduced;
+  if (n.id === 'thirdPerson') cameraLabel();
   current(selected);
   save();
 });
@@ -398,6 +418,11 @@ const actions = {
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button');
   if (!button || button.closest('#touch')) return;
+  if (button.dataset.action === 'camera') {
+    // Pointer presses are handled in Controls. Keep keyboard and assistive activation.
+    if (!e.detail) switchCamera();
+    return;
+  }
   if (!button.classList.contains('sound')) {
     sound.unlock();
     sound.play('click');
@@ -456,6 +481,7 @@ for (let i = 0; i < 46; i++) {
   $('dust').append(n);
 }
 $('dust').hidden = settings.reduced;
+cameraLabel();
 soundLabel();
 fullLabel();
 current(selected);

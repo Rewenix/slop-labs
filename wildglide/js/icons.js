@@ -9,6 +9,8 @@ const glyphs = {
   shrink: '<path d="M9 4v5H4m16 0h-5V4M9 20v-5H4m16 0h-5v5"/>',
   play: '<path fill="currentColor" stroke="none" d="M5 4.7C5 2.8 6.6 2 8.3 3l12 7.3c1.4.84 1.4 2.56 0 3.4L8.3 21C6.6 22 5 21.2 5 19.3Z"/>',
   pause: '<path d="M8 5v14m8-14v14" stroke-width="4"/>',
+  camera:
+    '<path d="M4.5 6.5h3l2-3h5l2 3h3A2.5 2.5 0 0 1 22 9v9a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 18V9a2.5 2.5 0 0 1 2.5-2.5Z"/><circle cx="12" cy="13" r="4"/>',
   book: '<path d="M2 5q5-2 10 1.5Q17 3 22 5v14q-5-2-10 1-5-3-10-1zM12 6.5V20"/>',
   map: '<path d="m2 6 6-3 8 3 6-3v15l-6 3-8-3-6 3zM8 3v15m8-12v15"/>',
   check: '<path d="m5 12 4.5 4.5L19 7" stroke-width="3"/>',

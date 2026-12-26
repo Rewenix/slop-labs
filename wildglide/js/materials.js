@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 import { Brush } from './brush.js';
+import { shade } from './shade.js';
 import { canopyRanges, shootProjection } from './canopy.js';
 
 // Shared by the small foliage meshes and the leaves blowing across a trail.
@@ -48,6 +49,7 @@ const vertex = /* glsl */ `
   #endif
   #ifdef BOUGH
     attribute vec4 shoot;
+    uniform vec3 mainEye;
   #endif
   #ifdef SHOOT
     attribute vec3 curve;
@@ -108,7 +110,7 @@ const vertex = /* glsl */ `
     #ifdef BOUGH
       float d=shootDistance(shoot.xyz,abs(shoot.w));
       // Mirrors omit individual leaves and retain their silhouettes.
-      coverage=distance(cameraPosition,brushEye)>.001 ? 1. : distant(d);
+      coverage=distance(cameraPosition,mainEye)>.001 ? 1. : distant(d);
       if(shoot.w<0.) {
         #ifdef ECONOMY
           coverage*=1.-smoothstep(24.,38.,d);
@@ -300,8 +302,28 @@ const out = /* glsl */ `
     gl_FragColor=vec4(air(result),1.);
     #include <colorspace_fragment>
   }`;
+
+// Keep the lens clear on the short path to the squirrel. Behind it the
+// foliage remains intact, including shoots the animal is pushing aside.
+const sightline = /* glsl */ `
+  uniform float follow;
+  uniform vec3 mainEye;
+  uniform vec3 brushEye,brushBody;
+  void clearView() {
+    if(follow<.5||distance(mainEye,cameraPosition)>.001)return;
+    vec3 arm=mix(brushEye,brushBody,.54)-mainEye;
+    vec3 ray=pos-mainEye;
+    float t=dot(ray,arm)/max(.01,dot(arm,arm));
+    if(t>1.||t<0.)return;
+    float radius=.28+.38*t;
+    float keep=smoothstep(radius*.64,radius,distance(ray,t*arm));
+    keep=max(keep,smoothstep(.86,1.,t));
+    if(keep<1.&&keep<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))discard;
+  }
+`;
 const solid =
   common +
+  shade +
   /* glsl */ `
   uniform sampler2D baseTex;
   uniform sampler2D normalTex;
@@ -328,11 +350,13 @@ const solid =
     #endif
     vec3 surface=mapped(n,tex,bump);
     float visibility=canopy(pos+n*.034);
-    vec3 result=lit(diffuse,surface,.9,visibility,.015);
+    vec2 cover=squirrelLight(pos);
+    vec3 result=lit(diffuse,surface,.9*cover.x,visibility*cover.y,.015);
 ` +
   out;
 const foliage =
   common +
+  sightline +
   /* glsl */ `
   uniform sampler2D baseTex;
   #if defined(BOUGH) || (defined(SPRIG) && defined(OUTER))
@@ -343,6 +367,7 @@ const foliage =
     vec4 leaf=texture2D(baseTex,tex);
     vec3 view=cameraPosition-pos;
     float d=length(view);
+    if(d<4.2)clearView();
     #if defined(SPRIG) || defined(BOUGH)
       // Fine needles lose coverage as their texture is minified.
       if(leaf.a<mix(.366,.185,smoothstep(5.,15.,d)))discard;
@@ -393,14 +418,17 @@ const foliage =
   out;
 const twig =
   common +
+  sightline +
   /* glsl */ `
   void main() {
+    if(distance(cameraPosition,pos)<4.2)clearView();
     vec3 result=lit(vec3(.073,.037,.014),normalize(N),1.,.72,0.);
 ` +
   out;
 
 const terrain =
   common +
+  shade +
   /* glsl */ `
   uniform sampler2D floorA;
   uniform sampler2D floorB;
@@ -427,7 +455,8 @@ const terrain =
     vec3 normal=mapped(n,uv,bump);
     diffuse*=tint.b*(.85+.22*patchiness);
     float shade=canopy(pos+.044*n);
-    vec3 result=lit(diffuse,normal,tint.g,shade,.018);
+    vec2 cover=squirrelLight(pos);
+    vec3 result=lit(diffuse,normal,tint.g*cover.x,shade*cover.y,.018);
 ` +
   out;
 
@@ -488,6 +517,11 @@ export function woodlandMaterials(map, textures, sun, low) {
     season: { value: map.id },
     leafRange: { value: canopyRanges(low) },
     brushEye: { value: brush.eye },
+    mainEye: { value: new T.Vector3() },
+    follow: { value: 0 },
+    feet: { value: Array.from({ length: 4 }, () => new T.Vector3()) },
+    animalMap: { value: null },
+    animalBasis: { value: new T.Matrix4() },
     brushBody: { value: brush.body },
     brushTrail: { value: brush.tail },
     brushPalms: { value: brush.palms },

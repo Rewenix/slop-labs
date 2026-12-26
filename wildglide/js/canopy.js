@@ -259,15 +259,19 @@ export function detailedCanopy(scene, clusters, mats, low, frustum, atlas) {
 
   const last = V(Infinity, 0, 0);
   const nearby = [];
-  function collect(p) {
+  let follow = false;
+  function collect(p, actor) {
     last.copy(p);
+    follow = Boolean(actor);
+    // A chase lens can be three metres behind the moving paws.
+    const contactRange = follow ? 8 ** 2 : 5 ** 2;
     nearby.length = 0;
     for (const g of groups) g.candidates.length = 0;
     for (const { tree, sources, sprays, reach } of clusters) {
       const d2 = (p.x - tree.x) ** 2 + (p.z - tree.z) ** 2;
       if (d2 < 21 ** 2) {
         for (const shoot of sprays) {
-          if (shoot.bend || p.distanceToSquared(shoot.from) < 5 ** 2) nearby.push(shoot);
+          if (shoot.bend || p.distanceToSquared(shoot.from) < contactRange) nearby.push(shoot);
         }
       }
       if (d2 > (reach + ranges.y + 1) ** 2) continue;
@@ -277,10 +281,10 @@ export function detailedCanopy(scene, clusters, mats, low, frustum, atlas) {
       }
     }
   }
-  return (p, dt = 1 / 60, player) => {
-    brush.update(p, dt, player);
+  return (p, dt = 1 / 60, player, actor) => {
+    brush.update(actor?.head || p, dt, player, actor?.hip);
     // The metre of padding in collect makes this independent of scan time.
-    if (last.distanceToSquared(p) >= 1) collect(p);
+    if (follow !== Boolean(actor) || last.distanceToSquared(p) >= 1) collect(p, actor);
     for (const shoot of nearby) moveShoot(shoot, brush);
     for (const { near, outer, candidates } of groups) {
       near.visible.length = outer.visible.length = 0;
@@ -289,7 +293,8 @@ export function detailedCanopy(scene, clusters, mats, low, frustum, atlas) {
         const d2 = center.distanceToSquared(p);
         if (d2 >= (ranges.y + q.offset) ** 2) continue;
         // Continue spring motion even while looking away from a shoot.
-        if (q.bend || d2 < (radius + 2.2) ** 2) brush.bend(q);
+        const contact = actor ? center.distanceToSquared(brush.eye) : d2;
+        if (q.bend || contact < (radius + 2.2) ** 2) brush.bend(q);
         if (!q.bend && frustum && !frustum.intersectsSphere(q.sphere)) continue;
         const batch = d2 < (ranges.w + q.offset) ** 2 ? near : outer;
         batch.visible.push(q);

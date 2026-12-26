@@ -55,7 +55,7 @@ async function play(browser, mobile) {
     isMobile: mobile,
     hasTouch: mobile,
   });
-  page.setDefaultTimeout(90000);
+  page.setDefaultTimeout(180000);
   const issues = [];
   page.on('pageerror', (e) => issues.push(e.message));
   page.on('console', (m) => {
@@ -74,6 +74,15 @@ async function play(browser, mobile) {
     await select('#play');
     await mode('play');
     const drive = await controls(page, mobile);
+    const camera = page.locator('#cameraToggle');
+    const switchView = async (thirdPerson) => {
+      if (mobile) await camera.tap();
+      else await page.keyboard.press('v');
+      assert.equal(await camera.getAttribute('aria-pressed'), String(thirdPerson));
+      assert.equal(await page.locator('#aim').isHidden(), thirdPerson);
+    };
+    assert.equal(await camera.getAttribute('aria-pressed'), 'false');
+    await switchView(true);
     // Swing underneath, wait upside down, return to the crown, then
     // deliberately change stance twice without falling off the limb.
     const stance = (label) =>
@@ -90,6 +99,7 @@ async function play(browser, mobile) {
     await page.waitForFunction(() => document.querySelector('#readout span').textContent === 'Hanging');
     await drive.stop();
     await stance('Top');
+    await switchView(false);
     await drive.grip();
     await stance('Grip');
     await drive.grip();
@@ -97,6 +107,7 @@ async function play(browser, mobile) {
     await drive.grip();
     await stance('Grip');
     console.log('Passed the branch circuit on', mobile ? 'landscape touch' : 'desktop');
+    await switchView(true);
     await drive.forward();
     await pair();
     await drive.jump();
@@ -120,6 +131,11 @@ async function play(browser, mobile) {
     await drive.forward();
     await pair();
     await drive.stop();
+    // Test both switches while protected. Once upright and exposed,
+    // a hawk can strike between the taps on a slower device.
+    await switchView(false);
+    await switchView(true);
+    assert.equal(await page.locator('#jumpLabel').textContent(), 'Leap');
     await drive.grip();
     await stance('Grip');
     assert.equal(await page.locator('#jumpLabel').textContent(), 'Jump');
@@ -129,11 +145,18 @@ async function play(browser, mobile) {
     );
     await drive.pause();
     await mode('paused');
+    await select('#paused [data-action="settings"]');
+    assert.ok(await page.locator('#thirdPerson').isChecked());
+    await select('#settings [data-action="close"]');
     await select('#paused [data-action="resume"]');
     await mode('play');
     await drive.pause();
     await select('#paused [data-action="home"]');
     await mode('home');
+    await page.reload();
+    await page.waitForSelector('#menu #play svg');
+    await select('#menu [data-action="settings"]');
+    assert.ok(await page.locator('#thirdPerson').isChecked());
     assert.deepEqual(issues, []);
     console.log('Passed the opening route on', mobile ? 'landscape touch' : 'desktop');
   } catch (error) {

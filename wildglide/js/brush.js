@@ -32,10 +32,11 @@ export class Brush {
       }
     }
   }
-  update(eye, dt, player) {
+  update(eye, dt, player, hip) {
     const body = this.body;
     this.eye.copy(eye);
-    if (player?.mode === 'cling' && player.frame) {
+    if (hip) body.copy(hip);
+    else if (player?.mode === 'cling' && player.frame) {
       body.copy(eye).addScaledVector(player.frame.forward, -0.56).addScaledVector(player.frame.normal, -0.15);
     } else if (player?.mode === 'climb') {
       // From the crown of the head to the haunches, leaning in toward

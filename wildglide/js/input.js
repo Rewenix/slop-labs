@@ -15,6 +15,7 @@ const codes = new Set([
   'KeyF',
   'KeyE',
   'KeyC',
+  'KeyV',
   'KeyP',
   'Escape',
   'KeyM',
@@ -22,8 +23,12 @@ const codes = new Set([
 const touchDevice = () => matchMedia('(pointer:coarse)').matches;
 // Positive trunk angle is to screen left while looking into the bark.
 // Choose a direction on stick/key engagement and keep it through free look.
-export function orbitDirection(p) {
-  return p?.mode === 'climb' && Math.cos(p.yaw - p.theta) < 0 ? -1 : 1;
+export function orbitDirection(p, arm) {
+  if (p?.mode !== 'climb') return 1;
+  // The chase camera can lean around the trunk. Use the actual line
+  // from the squirrel to the lens, before turning to frame the landing.
+  const direction = arm ? arm.z * Math.cos(p.theta) - arm.x * Math.sin(p.theta) : Math.cos(p.yaw - p.theta);
+  return direction < 0 ? -1 : 1;
 }
 const $ = (id) => document.getElementById(id);
 export class Controls {
@@ -130,6 +135,7 @@ export class Controls {
         return;
       }
       if (e.code === 'KeyM') this.actions.mute();
+      if (e.code === 'KeyV') this.actions.camera();
       if (e.code === 'Space') this.pressed = true;
       if (e.code === 'KeyE') this.hide = true;
       if (e.code === 'KeyC') this.grip = true;
@@ -144,7 +150,15 @@ export class Controls {
   }
   start(e) {
     if (!this.actions.playing()) return;
-    if (e.target.closest('[data-action]')) return;
+    const action = e.target.closest('[data-action]')?.dataset.action;
+    if (action) {
+      // Secondary touches (e.g. while steering) may never produce a click.
+      if (action === 'camera' && e.button === 0) {
+        if (e.cancelable) e.preventDefault();
+        this.actions.camera();
+      }
+      return;
+    }
     const touch = e.pointerType !== 'mouse';
     if (touch !== this.touch) this.touchMode(touch);
     if (!touch) {
@@ -251,7 +265,7 @@ export class Controls {
     const x = clamp(this.touchX + down('KeyD') - down('KeyA'), -1, 1);
     const onTree = p?.mode === 'climb' && Math.abs(x) > 0.045 ? p.tree : null;
     if (this.orbitTree !== onTree || Math.sign(x) !== this.orbitInput) {
-      this.orbitSign = onTree ? orbitDirection(p) : 1;
+      this.orbitSign = onTree ? orbitDirection(p, this.actions.cameraArm?.()) : 1;
       this.orbitInput = Math.sign(x);
       this.orbitTree = onTree;
     }

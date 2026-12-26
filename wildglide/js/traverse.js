@@ -241,13 +241,13 @@ export class Traverse {
           autoLook: true,
           elapsed: 0,
           fraction: 0,
+          startH: p.h,
+          startTheta: p.theta,
+          lead: (f1.point.x - start.x) * cos(p.theta) + (f1.point.z - start.z) * sin(p.theta) > 0 ? -1 : 1,
           duration: 0.32 + 0.086 * abs(aim) + 0.083 * length,
         };
         if (cling) {
           const m = p.mount;
-          m.startH = p.h;
-          m.startTheta = p.theta;
-          m.lead = (f1.point.x - start.x) * cos(p.theta) + (f1.point.z - start.z) * sin(p.theta) > 0 ? -1 : 1;
           m.startView = new Quaternion().setFromEuler(new Euler(p.pitch, -p.yaw, p.roll, 'YXZ'));
           m.endView = surfaceRotation(f1);
           m.duration = max(m.duration, 0.22 + 0.157 * m.startView.angleTo(m.endView) + 0.067 * length);

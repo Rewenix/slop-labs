@@ -642,6 +642,9 @@ input[role='switch']:checked:before {
 #panel[data-sheet='guide'] {
   width: min(620px, 93vw);
 }
+#guideCamera {
+  display: block;
+}
 .lessons {
   display: grid;
   gap: 16px;
@@ -669,7 +672,7 @@ input[role='switch']:checked:before {
   font-size: 14px;
   line-height: 1.48;
 }
-.lessons strong {
+#guide strong {
   color: var(--text);
 }
 #stats {
@@ -895,12 +898,13 @@ input[role='switch']:checked:before {
     gap: 12px 28px;
     margin-top: 16px;
   }
+  #practiceRow,
+  #settings .wide {
+    grid-column: span 2;
+  }
   #practiceRow {
     border: none;
     padding-top: 0;
-  }
-  #settings .wide {
-    grid-column: span 2;
   }
   .setting-row,
   .sheet select {
@@ -969,14 +973,23 @@ input[role='switch']:checked:before {
     object-position: 50% 43%;
   }
 }
-@media (max-height: 365px) and (orientation: landscape) {
+@media (max-height: 365px), (max-height: 400px) and (max-width: 760px) {
+  #panel[data-sheet='settings'],
   #panel[data-sheet='guide'] {
     width: min(94vw, 735px);
     padding: 10px 15px;
   }
+  #settings {
+    gap: 7px 16px;
+    margin-top: 8px;
+  }
   #guide {
     margin-top: 4px;
     gap: 6px;
+  }
+  #guide > p {
+    margin-bottom: 0;
+    line-height: 1.25;
   }
   #guide .lessons {
     gap: 7px 16px;
@@ -993,6 +1006,19 @@ input[role='switch']:checked:before {
     min-height: 34px;
     height: 34px;
     margin-top: 2px;
+  }
+}
+@media (max-width: 535px), (max-height: 345px) and (max-width: 680px) {
+  #guide .lessons i {
+    display: none;
+  }
+  #guide .lessons h3 {
+    font-size: 13px;
+    margin: 0;
+  }
+  #guide .lessons p {
+    font-size: 11px;
+    line-height: 1.2;
   }
 }
 @media (orientation: portrait) {
@@ -1116,6 +1142,10 @@ input[role='switch']:checked:before {
 #timer i {
   font-size: 0.87em;
   color: var(--cream);
+}
+#cameraToggle[aria-pressed='true'] {
+  color: var(--gold);
+  border-color: #ffcc68bd;
 }
 #aim,
 #dig {
@@ -1632,6 +1662,27 @@ kbd {
 @media (min-height: 641px) and (max-aspect-ratio: 1.47) {
   .intro {
     top: 36%;
+  }
+}
+@media (max-width: 650px), (min-height: 641px) and (max-width: 830px) {
+  #readout {
+    top: calc(var(--safe-top) + clamp(80px, 18dvh, 116px));
+    bottom: auto;
+  }
+  #danger {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 0 0.4em;
+    padding: 2px 8px 4px;
+    border-radius: 16px;
+  }
+  #danger i {
+    justify-self: end;
+  }
+  #danger span {
+    grid-column: span 2;
+    font-size: 0.87em;
+    text-align: center;
   }
 }
 @media (max-height: 640px) and (max-aspect-ratio: 1.47) and (orientation: landscape) {

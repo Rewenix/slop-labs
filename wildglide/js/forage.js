@@ -517,11 +517,13 @@ export function forage(w, scene, paws, low = false) {
   };
   const z = V(0, 0, 1);
   const white = new T.Color();
+  const carried = new T.Quaternion().setFromEuler(new T.Euler(-0.27, 0.1, -1.18, 'YXZ'));
+  const betweenPaws = V();
   const tones = [0xffedcd, 0xfffcf4, 0xe4c29f, 0xf6eacf, 0xffecd4].map((hex) => new T.Color(hex));
   for (const obj of [body, crown, farBody, farCap]) obj.setColorAt(0, white);
   return {
     pose,
-    update(run, cam, t, brush) {
+    update(run, cam, t, brush, squirrel) {
       let j = 0,
         k = 0,
         num = 0;
@@ -564,6 +566,24 @@ export function forage(w, scene, paws, low = false) {
       for (const obj of [farBody, farCap]) {
         obj.count = k;
         obj.instanceMatrix.needsUpdate = true;
+      }
+      if (squirrel && run.carried && run.dig < 0.81) {
+        // Keep one acorn between the incisors. The forepaws take it as
+        // the animal lowers its chin to push the food into a hollow.
+        const [left, right] = squirrel.object.userData.forearms;
+        betweenPaws.lerpVectors(left.palm, right.palm, 0.5);
+        dummy.position.copy(squirrel.mouth).lerp(betweenPaws, smooth(0.29, 0.64, run.dig));
+        dummy.quaternion
+          .setFromRotationMatrix(squirrel.cranium)
+          .premultiply(squirrel.object.quaternion)
+          .multiply(carried);
+        const take = run.carried === 1 ? smooth(1, 0.79, run.p.reach) : 1;
+        dummy.scale.setScalar(0.52 * take * smooth(0.81, 0.55, run.dig));
+        dummy.updateMatrix();
+        for (const o of nutParts) o.setMatrixAt(j, dummy.matrix);
+        body.setColorAt(j, white);
+        crown.setColorAt(j, white);
+        j++;
       }
       for (const c of w.caches) {
         if (!c.count || flat(c, cam.position) > 24) continue;

@@ -98,6 +98,16 @@
         </div>
         <div class="right-tools">
           <span id="timer" class="glass"><i data-icon="clock"></i><b>0:00</b></span>
+          <button
+            id="cameraToggle"
+            class="glass round"
+            data-action="camera"
+            aria-label="Third-person view"
+            aria-pressed="false"
+            aria-keyshortcuts="V"
+          >
+            <i data-icon="camera"></i>
+          </button>
           <button class="glass round" data-action="pause" aria-label="Pause" title="Pause (Esc)">
             <i data-icon="pause"></i>
           </button>
@@ -116,6 +126,7 @@
         <span><kbd>Space</kbd> <b id="jumpLabel">Jump</b></span>
         <span id="gripKey" hidden><kbd>C</kbd> <b id="gripLabel">Grip</b></span>
         <span><kbd>F</kbd> Scout</span>
+        <span><kbd>V</kbd> View</span>
         <span><kbd>Esc</kbd> Pause</span>
       </div>
       <div id="dragHint" hidden>Drag to look</div>
@@ -141,7 +152,7 @@
         <button class="round glass" data-action="close" aria-label="Close"><i data-icon="x"></i></button>
       </div>
       <div class="sheet" id="guide" hidden>
-        <p>Fill tree hollows with acorns before you lose all three hearts.</p>
+        <p>Fill tree hollows with acorns before you lose all three hearts. <span id="guideCamera"></span></p>
         <div class="lessons">
           <article>
             <i data-icon="tree"></i>
@@ -185,6 +196,9 @@
             <option value="low">Performance</option>
           </select>
         </div>
+        <label class="setting-row" for="thirdPerson"
+          ><span>Third-person view</span><input id="thirdPerson" type="checkbox" role="switch"
+        /></label>
         <div class="setting-row">
           <label for="sensitivity">Look sensitivity</label
           ><input id="sensitivity" type="range" min="0.35" max="2.4" step="0.05" value="1" />

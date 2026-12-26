@@ -16,6 +16,7 @@
   let args = new URLSearchParams(location.search);
   const f = (window.view = new ForestView(document.querySelector('canvas'), {
     quality: args.get('q') || 'high',
+    thirdPerson: args.has('third'),
   }));
   f.resize();
   const t0 = performance.now();

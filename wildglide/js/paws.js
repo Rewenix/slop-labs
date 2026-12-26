@@ -23,7 +23,7 @@ function randomSource(seed) {
 }
 
 // A tile of fine, combed underfur. Individual guard hairs break the silhouette.
-function undercoat() {
+export function undercoat() {
   const size = 256;
   const bytes = new Uint8Array(size * size);
   const random = randomSource(7241);
@@ -816,5 +816,5 @@ export function createPaws({ lowDetail = globalThis.matchMedia?.('(pointer: coar
     });
     scene.clear();
   }
-  return { scene, camera, gripRoot: grip.root, update, dispose };
+  return { scene, camera, coat, gripRoot: grip.root, update, dispose };
 }

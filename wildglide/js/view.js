@@ -8,6 +8,9 @@ import { weather } from './weather.js';
 import { breeze } from './breeze.js';
 import { forage } from './forage.js';
 import { createPaws } from './paws.js';
+import { Squirrel } from './squirrel.js';
+import { ChaseCamera } from './chase.js';
+import { SquirrelShadow, shadeLandmark } from './shade.js';
 import { createLandmark } from './landmarks.js';
 import { createHawk, createFox } from './predators.js';
 import { V, Visibility } from './mesh.js';
@@ -120,6 +123,7 @@ export class ForestView {
     await tick();
     const textures = (this.textures = await load);
     this.m = woodlandMaterials(cfg, textures, sun, low);
+    for (const landmark of this.landmarks) shadeLandmark(landmark.object, this.m.uniforms);
     progress(0.4);
     await tick();
     this.visibility = new Visibility();
@@ -166,11 +170,16 @@ export class ForestView {
     this.m.uniforms.shadows.value = sh.map.texture;
     r.setRenderTarget(null);
     scene.add(this.paws.gripRoot);
+    this.squirrel = new Squirrel(this.paws.coat, this.m.uniforms, low);
+    this.shade = new SquirrelShadow(this.squirrel, this.m.uniforms, low);
+    scene.add(this.squirrel.object);
     progress(0.96);
     await tick();
   }
   newRun(practice, emit) {
     this.run = new Run(this.world, practice, emit);
+    this.chase = new ChaseCamera(this.world, this.run.move.bark.wood);
+    this.squirrel.reset();
     this.fov = 73;
     this.clock = 0;
     this.headAngle = 0;
@@ -226,17 +235,34 @@ export class ForestView {
     const p = run.p;
     this.clock += dt;
     const time = this.clock;
-    if (!custom) this.camera(dt);
+    const actor = this.settings.thirdPerson ? this.squirrel : null;
+    if (actor) {
+      const grip = gripSurface(p, true);
+      actor.update(run, grip, time, dt, this.settings.reduced);
+      if (!custom) this.chase.update(cam, p, actor.focus, grip, dt, this.settings.reduced);
+      showHands = false;
+    } else {
+      if (this.squirrel.ready) {
+        this.squirrel.reset();
+        this.chase.reset();
+        // A perspective switch should never interpolate through the animal.
+        this.lastGrip = p.mode === 'cling' ? p.branch : p.tree;
+        this.sway = null;
+      }
+      if (!custom) this.camera(dt);
+    }
     cam.updateMatrixWorld();
     m.uniforms.seconds.value = time;
     const level =
       this.settings.quality === 'low' ? 0.62 : this.settings.quality === 'auto' ? 0.38 + 0.62 * this.auto : 1;
     this.visibility.update(cam, level);
     this.ground(cam.position, level);
-    const brush = this.canopy(cam.position, dt, p);
+    m.uniforms.mainEye.value.copy(cam.position);
+    m.uniforms.follow.value = actor ? 1 : 0;
+    const brush = this.canopy(cam.position, dt, p, actor);
     this.breeze(this.canvas.height, p, this.settings.reduced);
     for (const l of this.landmarks) l.update?.(time);
-    this.food.update(run, cam, time, brush);
+    this.food.update(run, cam, time, brush, actor);
     const animal = (model, f, i) => {
       const d = dist(f, cam.position);
       const obj = model.object;
@@ -286,8 +312,9 @@ export class ForestView {
         reducedMotion: this.settings.reduced,
       });
     } else this.paws.gripRoot.visible = false;
-    brush.clearPaws(this.paws.gripRoot);
+    brush.clearPaws(actor?.object || this.paws.gripRoot);
     r.info.reset();
+    if (actor) this.shade.render(r, actor);
     this.water?.render(r, cam, level < 0.82 ? 'low' : this.settings.quality);
     r.setRenderTarget(null);
     this.post.start(r);
@@ -307,6 +334,7 @@ export class ForestView {
       v.dispose();
     }
     this.paws.gripRoot.removeFromParent();
+    this.shade?.dispose();
     this.food?.dispose();
     this.water?.dispose();
     disposeScene(this.scene);
@@ -315,6 +343,7 @@ export class ForestView {
     this.world = null;
     this.visibility = this.ground = this.food = this.m = this.textures = null;
     this.foxes = this.bird = this.landmarks = this.run = this.water = this.canopy = this.breeze = null;
+    this.squirrel = this.chase = this.shade = null;
   }
   dispose() {
     this.release();

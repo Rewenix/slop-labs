@@ -5,7 +5,7 @@ import { markerY } from '../js/hud.js';
 // Landscape phone with the Grip and Fork buttons visible at the same time.
 const panel = (left, top, right, bottom) => ({ left, top, right, bottom });
 const occupied = [
-  panel(423, 12, 552, 44), // time and pause
+  panel(401, 12, 553, 46), // time, camera and pause
   panel(236, 51, 332, 70), // acorn pickup
   panel(488, 173, 536, 221), // climb back to the top
   panel(426, 189, 478, 241), // fork
@@ -31,6 +31,7 @@ test('hollow markers clear the pickup message and touch controls when hanging up
 
 test('scout icons yield to a control or an existing marker', () => {
   const panels = [...occupied, panel(240, 130, 320, 172)];
+  assert.equal(markerY(390, 64, 26, 23, 320, panels, false), null);
   assert.equal(markerY(270, 140, 26, 23, 320, panels, false), null);
   assert.equal(markerY(512, 197, 26, 23, 320, panels, false), null);
   assert.equal(markerY(384, 140, 26, 23, 320, panels, false), 140);

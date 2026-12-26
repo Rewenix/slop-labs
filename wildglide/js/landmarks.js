@@ -301,8 +301,10 @@ class Builder {
   range(a, b) {
     return a + (b - a) * this.rand();
   }
-  hit(x, z, w, d, bottom, top) {
-    this.colliders.push({ x, z, w, d, bottom, top });
+  hit(x, z, w, d, bottom, top, slope = 0) {
+    // Physics steps across level boxes. A paw can rest partway across
+    // one, so keep the visible surface's rise along the local X axis.
+    this.colliders.push({ x, z, w, d, bottom, top, slope });
   }
 
   rotate([x, y, z]) {
@@ -861,7 +863,7 @@ function roofHits(b, half, depth, peak, drop, wallDepth) {
     for (let i = 0; i < count; ++i) {
       const t = (i + 0.5) / count;
       const top = peak - drop * t + 0.082;
-      b.hit(s * half * t, 0, half / count, depth, top - 0.31, top);
+      b.hit(s * half * t, 0, half / count, depth, top - 0.31, top, (-s * drop) / half);
     }
   b.hit(0, 0, 0.24, depth + 0.13, peak - 0.22, peak + 0.116);
   // Fill the gable independently so a glide into the facade cannot
@@ -2034,7 +2036,7 @@ function bridgeDeck(b) {
         wall.map(([, y]) => min(1, max(0.33, 0.63 + y * 0.53)))
       );
     }
-    b.hit(x, 0, r - l, 2 * v, archY(x), deckY(x));
+    b.hit(x, 0, r - l, 2 * v, archY(x), deckY(x), (right - left) / (r - l));
   }
   for (const s of both) {
     const x = 5 * s;

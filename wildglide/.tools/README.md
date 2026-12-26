@@ -4,7 +4,12 @@ The game runs directly from `wildglide/` over HTTP. Its ES modules, sounds,
 fonts, textures and Three.js r180 are stored locally. The Slop Labs build
 copies the game as-is and omits this hidden folder.
 
-## Climbing controls
+## Camera and climbing controls
+
+Press V or tap the camera button beside Pause to switch between the two
+views. First person is the default. Settings saves the chosen perspective
+for future visits. In third person, look around while standing still to
+orbit the squirrel. The camera rolls with the surface when gripping a limb.
 
 Run into a trunk and use W/S to climb up and down. A/D circles the trunk.
 Near a limb, E follows the fork without letting go. Approach a branch
@@ -44,9 +49,10 @@ python3 -m http.server 3140 --bind 127.0.0.1
 ```
 
 Use the main page for gameplay. Open
-`http://127.0.0.1:3140/.tools/view.html?map=1&q=high&stats` to render
+`http://127.0.0.1:3140/.tools/view.html?map=1&q=high&third&stats` to render
 a single view and log draw calls and triangle counts. Map numbers 0, 1
-and 2 select Oak Hollow, Pine Lake and Maple Run. The optional `bare`
+and 2 select Oak Hollow, Pine Lake and Maple Run. Omit `third` to use
+the first-person camera and paws. The optional `bare`
 flag hides acorns for landscape shots. In the console,
 `show(x, y, z, yaw, pitch)` sets the camera in meters and radians.
 
@@ -54,11 +60,12 @@ With the optional `playwright` package and Chromium installed, run
 `node .tools/browser.cjs` while the server is running. An optional first
 argument specifies the game URL. Set `CHROMIUM_PATH` to use an existing
 Chromium binary. The script starts fresh desktop and landscape touch
-sessions, circles under the starting branch, returns to walking, collects
+sessions, switches perspectives while hanging under the starting branch,
+returns to walking, collects
 two acorns, glides to the first tree, stashes them,
 transfers from the trunk to the bark of a branch, collects the next pair
 and stands back up. It also checks pause,
-resume and returning to the main menu.
+resume, returning to the main menu and remembering the view on reload.
 
 ## Art sources
 
