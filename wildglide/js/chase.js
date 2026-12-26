@@ -177,6 +177,17 @@ export class ChaseCamera {
     return { turn: turn + lo * dx, rise: rise + lo * dy };
   }
 
+  clearance(turn, rise, dx, dy, length, padding) {
+    let lo = 0,
+      hi = 1;
+    for (let i = 0; i < 6; i++) {
+      const k = (lo + hi) * 0.5;
+      if (this.clear(turn + dx * k, rise + dy * k, length, padding)) hi = k;
+      else lo = k;
+    }
+    return hi;
+  }
+
   // Search around the current spring position.
   // This keeps the same shoulder as the squirrel rounds a trunk. Refine the
   // best bearing continuously so the discrete probes never set the angle.
@@ -193,24 +204,30 @@ export class ChaseCamera {
         dx = 0,
         dy = 0;
       for (const [x, y] of exits) {
-        const a = turn + radius * x,
+        let a = turn + radius * x,
           b = rise + radius * y;
         if (b < floor || b > 1.27) continue;
-        const cost = (a - yaw) ** 2 + (b - pitch) ** 2 * 1.14 + max(0, rise - b) * 0.018;
-        if (cost < best && this.clear(a, b, length, padding)) {
+        let cost = (a - yaw) ** 2 + (b - pitch) ** 2 * 1.14 + max(0, rise - b) * 0.018;
+        if (!this.grounded && cost >= best) continue;
+        if (!this.clear(a, b, length, padding)) continue;
+        // While passing a trunk on foot the arm can enter it again
+        // every frame. Pick the smallest correction from the last
+        // clear angle, so neighbouring high and low probes don't
+        // alternately kick the camera up and down.
+        if (this.grounded) {
+          const f = this.clearance(turn, rise, a - turn, b - rise, length, padding);
+          a = lerp(turn, a, f);
+          b = lerp(rise, b, f);
+          cost = (a - startYaw) ** 2 + (b - startPitch) ** 2 * 1.14;
+        }
+        if (cost < best) {
           best = cost;
           dx = a - turn;
           dy = b - rise;
         }
       }
       if (!Number.isFinite(best)) continue;
-      let lo = 0,
-        hi = 1;
-      for (let i = 0; i < 6; i++) {
-        const k = (lo + hi) * 0.5;
-        if (this.clear(turn + dx * k, rise + dy * k, length, padding)) hi = k;
-        else lo = k;
-      }
+      const hi = this.grounded ? 1 : this.clearance(turn, rise, dx, dy, length, padding);
       const a = turn + dx * hi,
         b = rise + dy * hi;
       const ratio = limit / Math.hypot(a - startYaw, b - startPitch);
@@ -273,7 +290,8 @@ export class ChaseCamera {
     pivot.copy(focus).add(v);
     this.wood.clearEye(pivot);
     this.nearby();
-    const standing = p.mode === 'ground' || p.mode === 'branch';
+    this.grounded = p.mode === 'ground';
+    const standing = this.grounded || p.mode === 'branch';
     const floor = lerp(standing ? 0.14 : -0.74, 0.19, branch);
     // On a perch with the trunk immediately behind us, leave space
     // for the whole curled tail beyond the line of sight to the chest.

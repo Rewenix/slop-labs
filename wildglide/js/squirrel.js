@@ -6,10 +6,12 @@ import { Coat } from './coat.js';
 import { makePelt } from './pelt.js';
 import { makeFace } from './face.js';
 import { Footing } from './footing.js';
+import { GroundGait } from './gait.js';
 
 const { sin, cos, atan2, abs, min, max, hypot, exp, PI } = Math;
 const V = (x, y, z) => new Vector3(x, y, z);
 const UP = V(0, 1, 0),
+  RIGHT = V(1, 0, 0),
   AXIS = V(0, 0, 1);
 const euler = new Euler(0, 0, 0, 'YXZ');
 const tmp = V(),
@@ -67,6 +69,7 @@ export class Squirrel {
         joint: V(),
         wrist: V(),
         previousWrist: V(),
+        shift: V(),
         palm: V(),
         elbow: V(),
         foot: new Quaternion(),
@@ -76,6 +79,7 @@ export class Squirrel {
     }
     mesh.userData.forearms = legs.filter((l) => !l.hind);
     this.previous = V();
+    this.groundGait = new GroundGait();
     this.travel = V();
     this.focus = V();
     this.hip = V();
@@ -93,6 +97,8 @@ export class Squirrel {
 
   reset() {
     this.ready = false;
+    this.gait = null;
+    this.grounded = false;
     this.object.visible = false;
   }
 
@@ -104,8 +110,8 @@ export class Squirrel {
     const first = !this.ready;
     this.object.visible = this.ready = true;
     const air = p.mode === 'glide' || p.mode === 'air';
+    const grounded = p.mode === 'ground';
     const flying = p.mode === 'glide';
-    const contact = grip?.point || p;
     const approaching = (a, b, k) => (first ? b : damp(a, b, k, dt));
     const yaw = hypot(p.vx, p.vz) > 0.23 ? atan2(p.vx, -p.vz) : first ? p.yaw : this.yaw;
     this.yaw = first ? yaw : this.yaw + wrap(yaw - this.yaw) * (1 - exp(-(air ? 12 : 19) * dt));
@@ -119,12 +125,15 @@ export class Squirrel {
     this.wood = run.move.bark.wood;
     if (this.ground?.world !== run.world) this.ground = new Footing(run.world);
     this.ground.nearby(p);
+    const base = this.ground.position;
+    const contact = grip?.point || base;
     this.spread = approaching(this.spread, flying ? 1 : 0, flying ? 14 : 22);
     this.leap = approaching(this.leap, air ? 1 : 0, air ? 19 : 26);
     this.motion = approaching(this.motion, air || p.mount ? 0 : smooth(0.03, 2.4, p.speed), 16);
     this.grasp = approaching(this.grasp, grip ? 1 : 0, 18);
     this.dig = sin(PI * run.dig);
-    this.reach = sin(PI * p.reach);
+    const reach = sin(PI * p.reach);
+    this.reach = grounded ? approaching(this.reach, reach, 16) : reach;
     const { spread, leap, motion, grasp } = this;
     obj.material.uniforms.opening.value = spread;
     obj.material.uniforms.seconds.value = time;
@@ -133,13 +142,15 @@ export class Squirrel {
     const goal = grip
       ? surfaceRotation(grip)
       : rotation.setFromEuler(euler.set(air ? pitch : 0, -this.yaw, bank));
+    if (grounded) goal.premultiply(twist.setFromUnitVectors(UP, this.ground.normal));
     const forward = V(0, 0, -1).applyQuaternion(goal);
     const perch = grip || perchSurface(p, forward);
     if (!grip && perch && perch.radius < 0.42) {
       goal.slerp(surfaceRotation(perch), smooth(0.42, 0.175, perch.radius) * 0.86);
     }
-    const offset = tmp.subVectors(contact, p);
-    if (!grip && !air) offset.y = clamp(p.smoothY - p.y - 0.52, -0.084, 0.055);
+    const offset = tmp.subVectors(contact, base);
+    if (!grip && !air && !this.ground.terrain && !this.ground.ramp)
+      offset.y = clamp(p.smoothY - p.y - 0.52, -0.084, 0.055);
     if (first) {
       this.turn.copy(goal);
       this.offset.copy(offset);
@@ -154,22 +165,36 @@ export class Squirrel {
     this.transfer = grip?.transfer;
     this.previousFrame.copy(obj.quaternion);
     obj.quaternion.copy(this.turn);
-    obj.position.copy(p).add(this.offset);
+    obj.position.copy(base).add(this.offset);
+    const takingOff = air && !first && this.gait && leap < 0.995;
     if (air || (grip && !grip.transfer)) {
       // Roll around the animal's centre of mass on a catch or release,
       // even when the feet change from upright to inverted or back.
-      const pivot = air ? 0.293 : 0.25;
+      const pivot = air ? 0.293 * (takingOff ? leap : 1) : 0.25;
       obj.position.add(tmp.set(0, pivot, 0).applyQuaternion(goal));
       obj.position.sub(tmp.set(0, pivot, 0).applyQuaternion(this.turn));
     }
     this.inverse.copy(obj.quaternion).invert();
     this.previousFrame.premultiply(this.inverse);
+    let distance = p.speed * dt;
     if (first) this.travel.set(0, 0, -1);
     else {
       tmp.subVectors(contact, this.previous).applyQuaternion(this.inverse);
       tmp.y = 0;
+      if (this.grounded) distance = tmp.length();
       if (tmp.lengthSq() > 1e-7) this.travel.lerp(tmp.normalize(), 1 - exp(-31 * dt));
     }
+    // Let the last ground pose unfold into the first part of a jump.
+    const gait = grounded || takingOff ? this.groundGait : null;
+    if (grounded) {
+      tmp.set(p.vx, 0, p.vz).applyQuaternion(this.inverse);
+      tmp.y = 0;
+      const alignment = p.speed < 0.05 ? 1 : -tmp.normalize().z;
+      gait.update(distance, dt, first || !this.grounded, alignment);
+    }
+    if (gait) gait.pose(leap, reduced);
+    this.gait = gait;
+    this.grounded = grounded;
     this.previous.copy(contact);
     // Relative look is deliberately limited at the neck. Continue orbiting
     // past the shoulder to see the face without twisting the whole body.
@@ -222,16 +247,19 @@ export class Squirrel {
       tilt = lerp(tilt, clamp((target.y - 0.19) * 0.85, -0.41, 0.24), turn);
       stretch = turn * smooth(-0.15, -0.75, target.z);
     }
-    this.stride = p.step * 1.27;
+    this.stride = gait ? gait.phase * TAU : p.step * 1.27;
     this.bound = motion * smooth(1.7, 5.8, p.speed) * (1 - grasp * 0.89);
     const settle = clamp(0.065 * p.impact + 0.074 * this.dig + 0.034 * this.reach, 0, 0.104);
     const breathe = (0.007 + 0.004 * idle) * sin(time * 4.85);
-    const bob = 0.038 * this.bound * sin(this.stride - 0.18) + 0.012 * motion * sin(this.stride * 2);
-    const h = 0.323 - 0.068 * grasp - 0.019 * motion - 0.015 * leap - settle;
+    const bob = gait
+      ? gait.chest
+      : 0.038 * this.bound * sin(this.stride - 0.18) + 0.012 * motion * sin(this.stride * 2);
+    const height = 0.323 - 0.068 * grasp - 0.019 * motion - 0.015 * leap;
+    const h = height - settle;
     const chest = h + 0.045 * (1 - grasp) + breathe + bob;
-    const hip = h - 0.021 * (1 - grasp) - 0.47 * bob;
-    const flex = this.bound * 0.055 * cos(this.stride - 0.54);
-    const shoulder = 0.021 * motion * sin(this.stride) * (1 - this.bound);
+    const hip = h - 0.021 * (1 - grasp) + (gait ? gait.hip : -0.47 * bob);
+    const flex = gait ? gait.flex : this.bound * 0.055 * cos(this.stride - 0.54);
+    const shoulder = gait ? gait.sway : 0.021 * motion * sin(this.stride) * (1 - this.bound);
     const length = 0.41 + flex + 0.046 * leap;
     const b = this.back;
     b[0].set(
@@ -253,6 +281,12 @@ export class Squirrel {
     b[4].set(-0.73 * shoulder, hip + 0.027, 0.133 + flex * 0.5);
     b[5].set(-shoulder, hip, 0.261 + flex * 0.8);
     b[6].set(-0.5 * shoulder, hip + 0.004, length);
+    if (gait) {
+      b[0].y -= 0.55 * bob;
+      b[0].z += 0.71 * flex;
+      b[1].y -= 0.18 * bob;
+      b[1].z += 0.23 * flex;
+    }
     const skull = V(
       0.055 * sin(pan),
       0.031 + 0.011 * idle + 0.037 * tilt - 0.026 * leap,
@@ -295,7 +329,9 @@ export class Squirrel {
     this.toWorld(this.head.copy(skull));
     this.toWorld(this.mouth.set(0.006, -0.154, -0.282).applyMatrix4(this.cranium));
     this.toWorld(this.hip.copy(b[5]));
-    this.toWorld(this.focus.set(0, 0.5 * (chest + hip), -0.049));
+    // Keep breathing, footfalls and successive pickups out of the lens.
+    const focusY = gait ? height + 0.012 - 0.065 * p.impact : 0.5 * (chest + hip);
+    this.toWorld(this.focus.set(0, focusY, -0.049));
     for (const limb of this.legs) this.step(limb, perch, first ? Infinity : dt);
     this.sweep(dt, first);
     return this.focus;
@@ -347,31 +383,45 @@ export class Squirrel {
   }
   step(limb, support, dt) {
     const { hind, side, wrist, previousWrist, root, joint, foot, bones } = limb;
-    const { spread, leap, motion, bound, time, grasp } = this;
+    const { spread, leap, motion, bound, time, grasp, gait } = this;
     const p = this.run.p;
     const sign = hind ? -1 : 1;
     root.copy(this.back[hind ? 5 : 2]);
     root.x += side * (hind ? 0.084 : 0.121);
     root.y += hind ? 0.019 : -0.012;
-    const phase = this.stride + (side === 1 ? lerp(PI, 0.43, bound) : 0) + (hind ? PI - 0.36 * bound : 0);
-    const cycle = (phase / TAU) % 1;
-    // During stance the backward stroke exactly cancels the distance
-    // travelled in the walking cycle. The return stroke clears the bark.
-    const duty = 0.44 - 0.13 * bound;
-    const recover = sat((cycle - duty) / (1 - duty));
-    const stride =
-      ((cycle < duty ? duty * 0.5 - cycle : -0.5 * duty * cos(recover * PI)) * motion * TAU) / (5.7 * 1.27);
+    let stride, lift;
+    if (gait) {
+      gait.step(limb);
+      stride = limb.stroke;
+      lift = limb.lift;
+    } else {
+      const phase = this.stride + (side === 1 ? lerp(PI, 0.43, bound) : 0) + (hind ? PI - 0.36 * bound : 0);
+      const cycle = (phase / TAU) % 1;
+      const duty = 0.44 - 0.13 * bound;
+      const recover = sat((cycle - duty) / (1 - duty));
+      stride =
+        ((cycle < duty ? duty * 0.5 - cycle : -0.5 * duty * cos(recover * PI)) * motion * TAU) / (5.7 * 1.27);
+      lift = (0.098 + 0.058 * bound) * sin(recover * PI) * motion;
+    }
     const scrape =
       this.placing === limb ? this.dig * (0.53 + 0.47 * sin(19 * this.run.dig + side * 1.57)) : 0;
-    let lift = (0.098 + 0.058 * bound) * sin(recover * PI) * motion + 0.105 * scrape;
-    const reach = sign * (hind ? 0.316 : lerp(0.29, 0.348, grasp)) - this.travel.z * stride + 0.083 * scrape;
-    const width = side * (hind ? 0.175 : 0.184) + this.travel.x * stride;
+    lift += 0.105 * scrape;
+    const tuck = gait && hind ? 0.018 * gait.weight : 0;
+    const reach =
+      sign * ((hind ? 0.316 : lerp(0.29, 0.348, grasp)) - tuck) - this.travel.z * stride + 0.083 * scrape;
+    // On a bend, lead with the shoulders and let the hind feet follow
+    // the inside arc. This also keeps a sudden reversal from crossing
+    // the left and right paws while the torso is still turning.
+    const lateral = gait
+      ? clamp(this.travel.x, -0.2, 0.2) * lerp(sign * 0.36 * gait.weight, stride * 0.55, gait.bound)
+      : this.travel.x * stride;
+    const width = side * ((hind ? 0.175 : 0.184) + (gait ? limb.width : 0)) + lateral;
     let surface = support;
     if (support?.transfer) {
       surface = support.hand(side, hind);
       lift += 0.085 * support.lift(side, hind);
     }
-    const turn = (hind ? 0.53 : 0.15) * side;
+    const turn = (hind ? 0.53 : 0.15) * side * (gait ? 1 - 0.49 * gait.weight : 1);
     previousWrist.copy(wrist);
     let planted = surface?.id;
     if (surface) {
@@ -407,10 +457,23 @@ export class Squirrel {
     } else {
       wrist.set(width, 0.032 + lift, -reach);
       foot.setFromAxisAngle(UP, -turn);
+      if (gait) {
+        foot.multiply(rotation.setFromAxisAngle(RIGHT, limb.curl));
+        if (this.grounded && leap < 0.16) {
+          const pad = v.set(0, 0, -0.076).applyQuaternion(foot);
+          lift += gait.plant(limb, this.toLocal(tmp.copy(limb.palm)).sub(pad), dt);
+        } else {
+          limb.stance = false;
+          limb.replant = 0;
+          limb.shift.set(0, 0, 0);
+        }
+      }
       if (p.mode === 'ground' || p.mode === 'branch') {
         this.toWorld(wrist);
-        wrist.y = this.ground.height(wrist, p.y, u) + 0.032 + lift;
-        if (u.y < 0.999) foot.premultiply(rotation.setFromUnitVectors(UP, u.applyQuaternion(this.inverse)));
+        const height = this.ground.height(wrist, this.ground.position.y, u);
+        wrist.y = height + (gait ? (0.032 + lift) / max(0.65, u.y) : 0.032 + lift);
+        if (gait || u.y < 0.999)
+          foot.premultiply(rotation.setFromUnitVectors(UP, u.applyQuaternion(this.inverse)));
         this.toLocal(wrist);
       }
     }
@@ -431,17 +494,18 @@ export class Squirrel {
       lerp(0.13, hind ? 0.26 : 0.345, spread) + 0.022 * spread * sin(time * 8.15 + 1.6 * side),
       -sign * lerp(hind ? 0.6 : 0.512, hind ? 0.497 : 0.364, spread)
     );
-    wrist.lerp(flight, leap);
+    const unfold = gait && !this.grounded ? leap * (0.25 + 0.75 * leap) : leap;
+    wrist.lerp(flight, unfold);
     const angle = hind ? lerp(2.77, 2.1, spread) : lerp(0.37, 1.42, spread);
     rotation.setFromEuler(euler.set(lerp(-0.36, 0.137, spread), -side * angle, -side * 0.17));
-    foot.slerp(rotation, leap);
+    foot.slerp(rotation, unfold);
     // Keep an extra long transfer between fork holds inside arm's reach.
     tmp.subVectors(wrist, root);
     if (tmp.lengthSq() > 0.57 ** 2 && leap < 0.99)
       wrist.copy(root).addScaledVector(tmp, lerp(0.57 / tmp.length(), 1, leap));
     // Ease between distant holds. A palm or the tips can cross a lip
     // of bark even when the centre of its wrist has plenty of clearance.
-    tmp.subVectors(wrist, previousWrist).clampLength(0, 10.5 * dt);
+    tmp.subVectors(wrist, previousWrist).clampLength(0, (gait ? 12.5 : 10.5) * dt);
     wrist.copy(previousWrist).add(tmp);
     if (
       leap > 0.025 ||
@@ -457,9 +521,14 @@ export class Squirrel {
     }
     joint.lerpVectors(root, wrist, 0.48);
     const bend = (1 - spread) * smooth(0.6, 0.17, root.distanceTo(wrist));
-    joint.x += side * ((hind ? 0.103 : 0.083) * bend + 0.02 * spread);
+    // Close the elbows under the chest while the knees pass outside.
+    // The wrist path stays independent so the toes don't slide sideways.
+    const weight = gait ? gait.weight * (1 - leap) : 0;
+    const fold = weight * smooth(-0.09, 0.18, sign * (wrist.z - root.z));
+    const haunch = 0.103 - 0.03 * weight;
+    joint.x += side * ((hind ? haunch : 0.083) * bend + 0.02 * spread + (hind ? 0.048 : -0.061) * fold);
     joint.y += (hind ? 0.018 : -0.026) * bend + 0.022 * spread;
-    joint.z += sign * ((hind ? 0.148 : 0.132) * bend - 0.013 * spread);
+    joint.z += sign * ((hind ? 0.148 : 0.132) * bend - 0.013 * spread - 0.044 * fold);
     this.clear(joint, hind ? 0.081 : 0.069);
     // Two extra sections on either side round the elbow and the flexed
     // haunch. They straighten and flatten as the patagium takes the load.
@@ -474,6 +543,14 @@ export class Squirrel {
     lower.z += sign * 0.016 * bend;
     joint.lerp(tmp.lerpVectors(upper, lower, 0.5), 0.193 * bend);
     u.subVectors(wrist, root).cross(UP).negate().normalize();
+    if (gait) {
+      // The wrist passes straight under the shoulder on every stride.
+      // Start on the outside of the shoulder instead, so the pale
+      // inner fur stays inside even when the paw crosses vertical.
+      axis.subVectors(upper, root).normalize();
+      v.set(side, 0.62, 0).cross(axis).normalize();
+      u.lerp(v, smooth(0.98, 0.43, unfold)).normalize();
+    }
     if (u.lengthSq() < 0.001) u.set(1, 0, 0);
     connect(bones, limb.points, u);
     bones[5].makeRotationFromQuaternion(foot).setPosition(wrist);
@@ -482,20 +559,24 @@ export class Squirrel {
   }
 
   sweep(dt, first) {
-    const { time, brush, leap, spread, motion, grasp, directions } = this;
+    const { time, brush, leap, spread, motion, grasp, directions, gait } = this;
     const p = this.run.p;
-    const curl = (1 - grasp) * (1 - 0.68 * motion) * (1 - leap);
+    const trail = gait ? gait.trail : motion;
+    const curl = (1 - grasp) * (1 - 0.68 * trail) * (1 - leap);
     const turn = clamp(2.7 * p.bank - 0.18 * p.turn, -0.8, 0.8);
     const base = brush[0].copy(this.back[6]);
     base.z -= 0.078;
     for (let i = 1; i < brush.length; i++) {
       const s = (i - 0.5) / (brush.length - 1);
       const wave = sin(time * 2.9 - s * 4.85);
-      const lift = 0.12 + 0.37 * s + 0.11 * wave + 0.095 * sin(this.stride - 5 * s) * motion;
+      const ripple = gait
+        ? gait.tail * sin(this.stride - 2.8 * s)
+        : 0.095 * sin(this.stride - 5 * s) * motion;
+      const lift = 0.12 + 0.37 * s + 0.11 * wave + ripple;
       const arc = lift + curl * (1.71 * smooth(0.06, 0.73, s) - 0.43 * smooth(0.8, 1, s));
       const elevation = lerp(arc, -0.12 + 0.31 * s + 0.088 * sin(time * 6 - 6 * s), leap);
       const cant = 0.84 + 0.08 * cos(time * 1.54 - s * 2);
-      const lateral = (0.25 + 0.58 * motion) * (1 - 0.73 * grasp) * (1 - 0.91 * leap);
+      const lateral = (0.25 + (gait ? 0.31 : 0.58) * trail) * (1 - 0.73 * grasp) * (1 - 0.91 * leap);
       const drift =
         turn * (1.26 * s - 0.28) +
         (0.12 + 0.12 * grasp) * sin(2.13 * time - 4 * s) +

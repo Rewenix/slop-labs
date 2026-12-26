@@ -261,6 +261,42 @@ test('orbiting past a trunk keeps an active stride and remaps the next key or to
   assert.equal(input.consume().right, 0.65);
 });
 
+test('walking past a trunk on the Oak Hollow trail does not shake the chase camera', () => {
+  const world = makeForest(0);
+  const x = 23.1,
+    z = -7.8,
+    y = world.height(x, z);
+  for (const hz of [30, 60]) {
+    const { frame, rig, p } = setup(world, hz, 16 / 9, false, ({ p }) => {
+      Object.assign(p, {
+        mode: 'ground',
+        support: null,
+        x,
+        y,
+        z,
+        ground: y,
+        smoothY: y + 0.52,
+        yaw: -2.93,
+        pitch: 0.13,
+      });
+    });
+    const start = rig.arm.clone();
+    let up = rig.arm.y,
+      previous = 0,
+      variation = 0;
+    for (let i = 0; i < hz * 0.85; i++) {
+      frame({ right: 0.237, forward: 0.061 });
+      const velocity = (rig.arm.y - up) * hz;
+      if (i > hz * 0.2) variation += Math.abs(velocity - previous);
+      previous = velocity;
+      up = rig.arm.y;
+    }
+    assert.equal(p.mode, 'ground');
+    assert.ok(start.angleTo(rig.arm) > 0.18, 'did not actually skirt the tree');
+    assert.ok(variation < 3, 'alternating high and low corrections at ' + hz + ' Hz');
+  }
+});
+
 test('rotated solid walls, rocks and banks leave a clear line of sight to the animal', () => {
   const angle = 0.49,
     c = cos(angle),

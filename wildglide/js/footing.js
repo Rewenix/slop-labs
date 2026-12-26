@@ -1,3 +1,5 @@
+import { Vector3 } from '../vendor/three.module.min.js';
+
 // The movement capsule stands on one surface. In third person each
 // foot, the muzzle and the trailing brush can meet different surfaces.
 const { abs, sin, cos, max, sqrt, sign } = Math;
@@ -5,6 +7,8 @@ const { abs, sin, cos, max, sqrt, sign } = Math;
 export class Footing {
   constructor(world) {
     this.world = world;
+    this.normal = new Vector3();
+    this.position = new Vector3();
     this.solids = [];
     this.boxes = [];
     this.stones = [];
@@ -38,13 +42,32 @@ export class Footing {
       if (p.y - r.y < r.r * r.k + 1.9 && abs(p.x - r.x) < r.r + 1.9 && abs(p.z - r.z) < r.r + 1.9)
         this.stones.push(r);
     }
+    // Fit the animal to the grade over its body length. Following every
+    // bump under a single paw would rock the spine from side to side.
+    this.normal.set(0, 1, 0);
+    this.position.copy(p);
+    this.terrain = p.mode === 'ground' && !p.water && !p.support && abs(p.y - p.ground) < 0.02;
+    this.ramp = p.mode === 'ground' && p.support === true && this.boxes.some((b) => b.slope);
+    if (this.terrain) {
+      const { x, z } = p;
+      const height = this.world.height;
+      const r = 0.37;
+      this.normal
+        .set(height(x - r, z) - height(x + r, z), 2 * r, height(x, z - r) - height(x, z + r))
+        .normalize();
+    } else if (this.ramp) {
+      // Physics steps across the highest overlapping slab. The spine
+      // and paws follow the continuous slope of the paving.
+      this.position.y = this.height(p, p.y, this.normal);
+    }
   }
   // Sample the surface under a paw, including the uphill side of a
   // bridge slab. Don't stretch down over an edge or up onto a railing.
   height(point, standingY, normal) {
     const { x, z } = point;
     let h = this.world.height(x, z);
-    normal.set(0, 1, 0);
+    if (this.terrain) normal.copy(this.normal);
+    else normal.set(0, 1, 0);
     for (const rock of this.stones) {
       const dx = x - rock.x,
         dz = z - rock.z;
@@ -67,7 +90,7 @@ export class Footing {
         normal.set(-b.slope * b.c, 1, b.slope * b.s).normalize();
       }
     }
-    if (abs(h - standingY) < 0.29) return h;
+    if (abs(h - standingY) < (this.terrain ? 0.76 : 0.29)) return h;
     normal.set(0, 1, 0);
     return standingY;
   }
