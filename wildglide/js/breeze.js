@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 import { TAU, random } from './math.js';
+import { contact } from './materials.js';
 
 // Each falling leaf is a small folded sheet. Descent, sideways drift and
 // flutter have separate periods, so distant leaves never move as a group.
@@ -51,6 +52,7 @@ function fallingLeaves(w, scene, m, tex, low) {
       attribute vec3 tint;
       uniform float seconds;
       uniform vec3 lightDir;
+      ${contact}
       varying vec3 vTint;
       varying vec2 vUV;
       void main(){
@@ -64,7 +66,8 @@ function fallingLeaves(w, scene, m, tex, low) {
         vec3 p=origin.xyz+vec3(1.63*sin(t*.71)+.52*cos(2.1*t),traits.w*u+.19*cos(2.51*t),sin(t*1.34));
         float fade=smoothstep(.02,.07,u)*(1.-smoothstep(.85,1.,u));
         float d=distance(p,cameraPosition);
-        float size=traits.y*fade*smoothstep(.16,1.3,d)*(1.-smoothstep(24.,38.,d));
+        if(d<1.4) p+=leafPush(awayFromBody(p),.74);
+        float size=traits.y*fade*(1.-smoothstep(24.,38.,d));
         p+=size*(position.x*across+position.y*axis+n*abs(position.x)*.33);
         vTint=tint*(.62+1.23*abs(dot(n,lightDir)));
         vUV=vec2((mod(traits.x,4.)+uv.x)/4.,(2.-floor(traits.x/4.)+uv.y)/3.);

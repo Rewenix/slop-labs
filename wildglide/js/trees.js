@@ -3,6 +3,7 @@ import { Batch, V, vec, point, tint, tube, card, bounds } from './mesh.js';
 import { trunkAt, branchAt } from './forests.js';
 import { detailedCanopy } from './canopy.js';
 import { recordBark } from './bark.js';
+import { bindShoots, flexible } from './brush.js';
 const { sin, cos, hypot, min, max, abs } = Math;
 const PINE = 2;
 function leafColor(type, rnd, map) {
@@ -278,15 +279,15 @@ function fork(batch, b, t, rng, c, leaves, color, near, shoots) {
 function spray(batch, plants, root, dir, len, rise, kind, rng, color, c) {
   const pine = kind === 2;
   const tip = point(root, dir, len, rise);
-  tube(
-    batch,
-    [
-      { ...root, r: 0.037 },
-      { ...tip, r: 0.009 },
-    ],
-    4,
-    { color: c, off: rng(), twig: true }
-  );
+  const shoot = { from: root, tip };
+  plants.sprays.push(shoot);
+  const stem = [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => ({
+    ...vec(root).lerp(tip, t),
+    r: lerp(0.037, 0.009, t),
+  }));
+  const wood = tube(batch, stem, 4, { color: c, off: rng(), twig: true });
+  flexible(batch, wood, shoot);
+  const first = plants.weight.length;
   for (let i = 0; i < 9; i++) {
     const a = dir + (i % 2 ? 1 : -1) * rng.r(0.54, 1.41);
     const from = vec(root).lerp(tip, 0.24 + 0.092 * i);
@@ -311,6 +312,7 @@ function spray(batch, plants, root, dir, len, rise, kind, rng, color, c) {
       0.041
     );
   }
+  flexible(plants, first, shoot);
 }
 function crown(batch, leaves, t, c, color, rng, near) {
   const pine = t.kind === PINE;
@@ -322,8 +324,15 @@ function crown(batch, leaves, t, c, color, rng, near) {
       const index = tube(batch, limb.points, near ? 6 : 4, { color: c, meters: 1.8, off: rng(), limb: true });
       recordBark(limb, batch, index, start);
     }
-    const root = point(base, dir, reach * (pine ? 0.19 : 0.44), dy * (pine ? 0.14 : 0.34));
-    const size = pine ? 0.79 + reach * 1.04 : 1.9 + reach * 0.79;
+    // The thin shoots in an open gap have no supporting limb. Root them
+    // in the actual wood so the stem cannot separate in a close pass.
+    const offset = reach * (pine ? 0.19 : 0.44);
+    const root = limb
+      ? branchAt(limb, offset / (1.32 * reach))
+      : point(base, dir, Math.min(offset, base.r * 0.66));
+    const size =
+      (pine ? 0.79 + reach * 1.04 : 1.9 + reach * 0.79) +
+      (limb ? 0 : offset - Math.min(offset, base.r * 0.66));
     bough(
       leaves,
       root,
@@ -385,7 +394,8 @@ export function growTrees(w, scene, mats, culler, low = false) {
   for (const t of w.trees) {
     const box = bounds(t, 10.8, t.h * 0.5 + 6, t.h * 0.5 + 1);
     leaves.sources = [];
-    clusters.push({ tree: t, sources: leaves.sources });
+    shoots.sprays = [];
+    clusters.push({ tree: t, sources: leaves.sources, sprays: shoots.sprays });
     const batch = bark[t.kind];
     const rng = random(t.seed);
     const c = tint(woodColor[t.kind], rng.r(0.82, 1.08));
@@ -412,9 +422,11 @@ export function growTrees(w, scene, mats, culler, low = false) {
     leaves.part(box, -threshold);
     shoots.part(box, 29);
   }
-  bark.forEach((batch, j) => batch.mesh(scene, mats.tree[j], true, true, culler));
+  bark.forEach((batch, j) => bindShoots(batch, batch.mesh(scene, mats.tree[j], true, true, culler)));
   leaves.mesh(scene, mats.leaves, true, true, culler).renderOrder = 2;
-  shoots.mesh(scene, mats.plants, false, true, culler).renderOrder = 3;
+  const sprigs = shoots.mesh(scene, mats.plants, false, true, culler);
+  sprigs.renderOrder = 3;
+  bindShoots(shoots, sprigs);
   const distant = new Batch(),
     rng = random(w.map.seed + 21);
   // A far crown spans several degrees. Single inward-facing trees form a
@@ -453,5 +465,5 @@ export function growTrees(w, scene, mats, culler, low = false) {
   }
   const backdrop = distant.mesh(scene, mats.distant);
   backdrop.renderOrder = 4;
-  return detailedCanopy(scene, clusters, mats.details, low);
+  return detailedCanopy(scene, clusters, mats, low);
 }

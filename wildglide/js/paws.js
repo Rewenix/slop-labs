@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { createGrip } from './grip.js';
+import { createBody, bodyJoints } from './body.js';
 
 const { sin, cos, PI, max, min, abs } = Math;
 const {
@@ -435,7 +436,7 @@ function membrane(compact) {
 }
 
 const vertexShader = `
-  uniform mat4 bones[${boneCount}];
+  uniform mat4 bones[BONE_COUNT];
   #ifdef WORLD_GRIP
   uniform mat4 upperArm;
   uniform mat4 shoulder;
@@ -465,7 +466,7 @@ const vertexShader = `
     float shoulderWeight = 1.0 - smoothstep(-13.0,-10.0,p.y);
     skin += (upperArm-skin)*elbowWeight;
     skin += (shoulder-skin)*shoulderWeight;
-    p.xz *= smoothstep(-20.0,-13.0,p.y);
+    p.xz *= smoothstep(-20.0,-13.0,p.y)*(1.-.19*smoothstep(1.7,6.,-p.y));
     width *= furScale;
     #endif
     if (joints.w > 2.5) {
@@ -473,15 +474,33 @@ const vertexShader = `
          + .045*sin(flutter*1.52 - uv.y*9.0 + uv.x*8.0));
       p.xz *= spread;
     }
-    vec4 eye = modelViewMatrix * skin * vec4(p,1.0);
+    vec4 local = skin * vec4(p,1.0);
+    vec4 eye = modelViewMatrix * local;
     t = normalize(normalMatrix * mat3(skin) * strand.xyz);
     n = normalize(normalMatrix * mat3(skin) * normal);
+    albedo = color;
+    #ifdef HIND_LEGS
+    // Let the coat flow across the hip instead of ending in a hard
+    // seam. The two moving spine rings define its local slope and tint.
+    if(joints.x>=8. && joints.x<14. && p.y>-.22) {
+      vec3 hip = (bones[4]*vec4(0.,-.4,.245,1.)).xyz;
+      vec3 slope = (bones[3]*vec4(0.,-.17,.277,1.)).xyz-hip;
+      vec3 delta = local.xyz-hip;
+      float dy = max(.08,slope.y);
+      vec2 radial = (delta.xz - slope.xz*clamp(delta.y/dy,-.3,1.45))/vec2(.187,.121);
+      float flank = smoothstep(.34,.81,abs(radial.x));
+      float amount = (1.-smoothstep(.92,1.59,length(radial)))*smoothstep(-.215,-.089,p.y);
+      vec3 hair = normalize(normalMatrix*vec3(radial.x*.65,-radial.y*slope.z/dy,radial.y));
+      n = normalize(mix(n,hair,amount));
+      vec3 fur = mix(vec3(.57,.46,.32),vec3(.11,.055,.028),flank);
+      albedo=mix(color,fur,amount);
+    }
+    #endif
     // Keep each tapered hair camera-facing without rotating its surface normal.
     view = -eye.xyz;
     eye.xyz += width * normalize(cross(t,view) + vec3(1e-5));
     gl_Position = projectionMatrix * eye;
     tex = uv + (joints.w<1.5 ? vec2(.17,.43)*flank : vec2(.0));
-    albedo = color;
     kind = joints.w;
   }
 `;
@@ -543,8 +562,8 @@ const fragmentShader = `
   }
 `;
 
-function makeRig(side, texture, world) {
-  const bones = Array.from({ length: boneCount }, () => new Matrix4());
+function makeRig(side, texture, world, count = boneCount) {
+  const bones = Array.from({ length: count }, () => new Matrix4());
   const uniforms = {
     grain: { value: texture },
     bones: { value: bones },
@@ -563,7 +582,11 @@ function makeRig(side, texture, world) {
     uniforms,
     vertexShader,
     fragmentShader,
-    defines: world ? { WORLD_GRIP: 1 } : {},
+    defines: {
+      BONE_COUNT: count,
+      ...(world ? { WORLD_GRIP: 1 } : {}),
+      ...(count === bodyJoints ? { HIND_LEGS: 1 } : {}),
+    },
     side: THREE.DoubleSide,
     toneMapped: false,
   });
@@ -628,6 +651,13 @@ export function createPaws({ lowDetail = globalThis.matchMedia?.('(pointer: coar
     wing = membrane(lowDetail);
   const arms = [-1, 1].map((side) => limb(side, geometry, wing, coat, scene));
   const grip = createGrip(geometry, fingers, (side) => makeRig(side, coat, true));
+  const body = createBody(
+    lowDetail,
+    buffers(19000, 7000),
+    randomSource(8121),
+    makeRig(1, coat, false, bodyJoints)
+  );
+  grip.root.add(body.mesh);
   let glide = 0,
     air = 0,
     perch = 0,
@@ -687,6 +717,7 @@ export function createPaws({ lowDetail = globalThis.matchMedia?.('(pointer: coar
     // switches to the held acorn's projection for the short offering pose.
     const offering = gripping && s.dig > 0.09 && s.dig < 0.9;
     grip.update(s, gripping && s.grip, offering, restart);
+    body.update(s, gripping && s.grip, grip.stride, restart);
     const narrow = max(0, -wide);
     let visibleLength = 0;
     for (const { side, pose, hand, sail, uniforms } of arms) {

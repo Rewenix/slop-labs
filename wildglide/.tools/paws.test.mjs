@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3, PerspectiveCamera, Line3 } from '../vendor/three.module.min.js';
+import { Vector3, PerspectiveCamera, Line3, Matrix4 } from '../vendor/three.module.min.js';
 import { createPaws } from '../js/paws.js';
 import { gripSurface } from '../js/wood.js';
 import { trunkAt } from '../js/forests.js';
@@ -65,6 +65,91 @@ function anchor(hand) {
   return [hand.matrix, ...hand.material.uniforms.bones.value.slice(1)].flatMap((m) => m.elements);
 }
 
+function gripCamera(g, aspect = 16 / 9) {
+  const trunk = g.kind === 'trunk';
+  const camera = new PerspectiveCamera(75, aspect, 0.028, 275);
+  camera.position.copy(g.point).addScaledVector(g.normal, trunk ? 0.46 : 0.365);
+  if (trunk) camera.position.addScaledVector(g.forward, 0.52);
+  camera.up.copy(trunk ? g.forward : g.normal);
+  camera.lookAt(camera.position.clone().addScaledVector(trunk ? g.normal : g.forward, trunk ? -1 : 1));
+  return camera;
+}
+
+// Evaluate the same two-bone skinning as the renderer. Visual regressions
+// here include a missing chest, a detached collar and a blocked sightline.
+function chestBounds(body, camera) {
+  const bones = body.material.uniforms.bones.value;
+  const { position, joints } = body.geometry.attributes;
+  const pt = new Vector3(),
+    end = new Vector3();
+  let low = Infinity,
+    high = -Infinity,
+    near = Infinity;
+  for (let i = 0; i < position.count; i++) {
+    const k = joints.getX(i);
+    if (k > 4) continue;
+    pt.fromBufferAttribute(position, i);
+    end.copy(pt).applyMatrix4(bones[joints.getY(i)]);
+    pt.applyMatrix4(bones[k]).lerp(end, joints.getZ(i)).applyMatrix4(body.matrix);
+    near = Math.min(near, pt.distanceTo(camera.position));
+    pt.project(camera);
+    if (Math.abs(pt.x) > 0.35 || Math.abs(pt.y) > 1 || Math.abs(pt.z) > 1) continue;
+    low = Math.min(low, pt.y);
+    high = Math.max(high, pt.y);
+  }
+  return { low, high, near };
+}
+
+test('looking down reveals connected fur below the eye through a full turn around a trunk', (t) => {
+  for (const lowDetail of [false, true]) {
+    const { step, gripRoot } = setup(t, lowDetail);
+    const body = gripRoot.getObjectByName('Flying squirrel body');
+    const state = gripState('climb', tree, 10, 0.5);
+    const camera = gripCamera(state.grip, lowDetail ? 22 / 9 : 16 / 9);
+    const rest = camera.quaternion.clone();
+    for (let i = 0; i < 36; i++) {
+      camera.quaternion.copy(rest);
+      camera.rotateY((i * Math.PI) / 18).rotateX(-1.47);
+      camera.updateMatrixWorld();
+      step({ ...state, camera, aspect: camera.aspect, pitch: -1.47 });
+      assert.ok(body.visible);
+      const { low, high, near } = chestBounds(body, camera);
+      assert.ok(low < -0.92 && high > -0.56 && high < 0.2, 'chest projection ' + [i, low, high]);
+      assert.ok(near > camera.near + 0.09);
+    }
+    camera.quaternion.copy(rest);
+    camera.updateMatrixWorld();
+    step({ ...state, camera });
+    assert.equal(chestBounds(body, camera).high, -Infinity);
+  }
+});
+
+test('rear feet remain planted through head turns and step with the opposite forelimb', (t) => {
+  const { step, gripRoot, hands } = setup(t, true);
+  const body = gripRoot.getObjectByName('Flying squirrel body');
+  const bones = body.material.uniforms.bones.value;
+  let last;
+  const steps = [0, 0];
+  for (let i = 0; i < 120; i++) {
+    const state = gripState('climb', tree, 7 + Math.max(0, i - 35) * 0.051);
+    const camera = gripCamera(state.grip);
+    camera.rotateY(0.18 * i).rotateX(-1.35);
+    camera.updateMatrixWorld();
+    step({ ...state, camera, pitch: -1.35, speed: i > 35 ? 3.06 : 0 });
+    const planted = [14, 15].map((k) => new Matrix4().multiplyMatrices(body.matrix, bones[k]));
+    if (last) {
+      for (let j = 0; j < 2; j++) {
+        const moved = planted[j].elements.some((x, k) => Math.abs(x - last[j].elements[k]) > 1e-6);
+        if (moved) steps[j]++;
+        if (i <= 35) assert.ok(!moved);
+        if (!hands[j].userData.planted) assert.ok(!moved);
+      }
+    }
+    last = planted;
+  }
+  assert.ok(steps.every((n) => n > 18));
+});
+
 test('looking around leaves both planted grips fixed to the wood, including upside down', (t) => {
   const { step, hands, gripRoot, scene } = setup(t);
   const camera = new PerspectiveCamera(75, 16 / 9, 0.028, 275);
@@ -84,9 +169,10 @@ test('looking around leaves both planted grips fixed to the wood, including upsi
   }
 });
 
-test('looking down or behind never exposes a torso or the ends of the arms', (t) => {
+test('looking down or behind keeps the top of the chest and arm joints below the view', (t) => {
   const { step, hands, gripRoot } = setup(t, true);
-  assert.deepEqual(gripRoot.children, hands);
+  const body = gripRoot.getObjectByName('Flying squirrel body');
+  assert.ok(body);
   const eye = new Vector3();
   const segment = new Line3();
   for (const state of [
@@ -96,11 +182,9 @@ test('looking down or behind never exposes a torso or the ends of the arms', (t)
   ]) {
     const g = state.grip;
     const trunk = state.mode === 'climb';
-    const camera = new PerspectiveCamera(trunk ? 75 : 82, trunk ? 4 / 3 : 22 / 9, 0.028, 275);
-    camera.position.copy(g.point).addScaledVector(g.normal, trunk ? 0.46 : 0.365);
-    if (trunk) camera.position.addScaledVector(g.forward, 0.52);
-    camera.up.copy(trunk ? g.forward : g.normal);
-    camera.lookAt(camera.position.clone().addScaledVector(trunk ? g.normal : g.forward, trunk ? -1 : 1));
+    const camera = gripCamera(g, trunk ? 4 / 3 : 22 / 9);
+    camera.fov = trunk ? 75 : 82;
+    camera.updateProjectionMatrix();
     const facing = camera.quaternion.clone();
     const f = camera.projectionMatrix.elements[5];
     for (let i = 0; i < 32; i++) {
@@ -109,6 +193,17 @@ test('looking down or behind never exposes a torso or the ends of the arms', (t)
         camera.rotateY((i * Math.PI) / 16).rotateX(pitch);
         camera.updateMatrixWorld();
         step({ ...state, camera, pitch });
+        assert.ok(body.visible);
+        const { position, joints } = body.geometry.attributes;
+        const collar = body.material.uniforms.bones.value[0];
+        for (let v = 0; v < position.count && joints.getY(v) === 0; v++) {
+          eye
+            .fromBufferAttribute(position, v)
+            .applyMatrix4(collar)
+            .applyMatrix4(body.matrix)
+            .applyMatrix4(camera.matrixWorldInverse);
+          assert.ok((eye.z - f * eye.y) / Math.hypot(f, 1) > 0.035);
+        }
         for (const hand of hands) {
           // Neither segment can pass through the near plane at the eye.
           segment.start.copy(hand.position);
@@ -280,6 +375,7 @@ test('both gliding wings unfold and fold, including on a run restart', (t) => {
 test('all generated buffers are valid and both detail levels stay in budget', (t) => {
   for (const lowDetail of [false, true]) {
     const { scene, gripRoot, step } = setup(t, lowDetail);
+    const camera = new PerspectiveCamera(75, 16 / 9, 0.028, 275);
     const validated = new Set();
     const meshes = [...scene.children];
     gripRoot.traverse((m) => {
@@ -296,7 +392,10 @@ test('all generated buffers are valid and both detail levels stay in budget', (t
       assert.ok(g.index.array.every((i) => i < g.attributes.position.count));
     }
     for (const mode of ['ground', 'branch', 'air', 'climb', 'cling', 'glide']) {
-      step({ mode, speed: 7, vy: 3, grip: gripState(mode, mode === 'climb' ? tree : limb(0.25)).grip }, 45);
+      step(
+        { mode, camera, speed: 7, vy: 3, grip: gripState(mode, mode === 'climb' ? tree : limb(0.25)).grip },
+        45
+      );
       const visible = scene.children.filter((m) => m.visible);
       gripRoot.traverseVisible((m) => {
         if (m.isMesh) visible.push(m);
@@ -306,7 +405,7 @@ test('all generated buffers are valid and both detail levels stay in budget', (t
         0
       );
       assert.ok(visible.length <= 5);
-      assert.ok(tris > 0 && tris <= (lowDetail ? 22000 : 45000));
+      assert.ok(tris > 0 && tris <= (lowDetail ? 22000 : 45000), mode + ' triangles ' + tris);
     }
   }
 });

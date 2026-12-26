@@ -115,12 +115,24 @@ export function stepHeight(p, seg) {
   return a.y + u * dy + sqrt(q) - 0.213;
 }
 
-function onLimb(b, along, orbit, direction) {
+export function onLimb(b, along, orbit, direction, aim) {
   const base = branchFrame(b, along, orbit, direction);
+  // When bracing on a broad crossing branch, the fingers can still aim
+  // upwards. Wrap the hand lengthwise around a slender branch instead.
+  const turn = aim
+    ? smooth(0.13, 0.26, base.radius) * clamp(atan2(aim.dot(base.right), aim.dot(base.forward)), -1.49, 1.49)
+    : 0;
+  const c = cos(turn),
+    t = sin(turn);
   const sample = (a = 0, w = 0) => {
-    const s = clamp(along + a * direction, 0, lengthOf(b));
-    const angle = orbit + direction * clamp(w / max(0.061, base.radius), -1.22, 1.22);
-    return conformBark(b, branchFrame(b, s, angle, direction));
+    const s = clamp(along + (a * c - w * t) * direction, 0, lengthOf(b));
+    const angle = orbit + direction * clamp((w * c + a * t) / max(0.061, base.radius), -1.22, 1.22);
+    const f = conformBark(b, branchFrame(b, s, angle, direction));
+    if (turn) {
+      f.forward.multiplyScalar(c).addScaledVector(f.right, t);
+      f.right.crossVectors(f.forward, f.normal);
+    }
+    return f;
   };
   return { ...base, kind: 'branch', id: b, ahead: direction > 0 ? lengthOf(b) - along : along, sample };
 }
@@ -194,6 +206,9 @@ function handover(m, from, to, body) {
     if (u === 1) return to;
     return {
       ...between(from, to, u),
+      from,
+      to,
+      progress: u,
       branchWeight: weight(u),
       kind: u > 0.5 ? to.kind : from.kind,
       ahead: to.ahead,
@@ -203,6 +218,7 @@ function handover(m, from, to, body) {
   return {
     ...body,
     transfer: true,
+    from,
     branchWeight: weight(t),
     kind: t > 0.5 ? to.kind : from.kind,
     id: m,
@@ -240,6 +256,160 @@ export function gripSurface(p) {
   const trunk = trunkAt(t, h);
   const gap = hypot(p.x - trunk.x, p.z - trunk.z) - trunk.r;
   return gap > 0.63 || (hold.point.distanceTo(p) < gap + 0.08 && m.elapsed > 0.22 * m.duration) ? hold : from;
+}
+
+// The front claws can reach past the body capsule. Include the trunk at
+// the root of a limb and exclude only the bark the paw actually grips.
+export function armContact(wood, tree, support, point, axis, high, radius) {
+  const hit = wood.contact(point, { axis, low: 0, high, radius, ignore: support });
+  if (hit || !tree || tree === support) return hit;
+  for (const height of [0, high * 0.5, high]) {
+    const h = point.y + axis.y * height - tree.y;
+    if (h > tree.h) continue;
+    const c = trunkAt(tree, h);
+    const x = point.x + axis.x * height - c.x,
+      z = point.z + axis.z * height - c.z;
+    const r = c.r * 1.04 + radius;
+    if (x * x + z * z >= r * r) continue;
+    const d = max(0.0001, hypot(x, z));
+    return { tree, height, gap: d - r, r: c.r, nx: x / d, ny: 0, nz: z / d };
+  }
+  return null;
+}
+
+const inwardHolds = [
+  [0.85, 1],
+  [1, 0.65],
+  [0.72, 0.69],
+  [1, 0.32],
+  [0.55, 0.5],
+  [0.45, 1],
+  [0.35, 0.76],
+  [0.32, 0.39],
+  [0.25, 0.25],
+  [0.1, 1],
+  [0.07, 0.42],
+];
+
+// Account for the mirrored turn at the wrist. The outer claw splays
+// farther sideways on a broad bough than on a twig.
+const palmAxis = new Vector3();
+export function palmContact(wood, tree, support, side, wrist, surface) {
+  const turn = side * (support.kind === 'trunk' ? 0.19 : 0.61 * smooth(0.18, 0.295, support.radius));
+  palmAxis.copy(surface.forward).multiplyScalar(cos(turn)).addScaledVector(surface.right, -sin(turn));
+  return armContact(wood, tree, support.id, wrist, palmAxis, 0.13, 0.086);
+}
+
+// Find purchase for the wrist, palm and curled fingertips as a single
+// capsule. The approach from the chest must clear the same wood. All
+// samples are independent of view direction so a head turn cannot move a paw.
+export function pawHold(wood, g, side, reach, width) {
+  const branch = g.kind === 'branch';
+  const tree = branch ? g.id.tree : g.id;
+  const wrist = new Vector3(),
+    axis = new Vector3(),
+    palm = new Vector3();
+  const chest = g.point
+    .clone()
+    .addScaledVector(g.normal, branch ? 0.26 : 0.42)
+    .addScaledVector(g.forward, branch ? 0 : 0.31)
+    .addScaledVector(g.right, side * 0.045);
+  const eye = g.point
+    .clone()
+    .addScaledVector(g.normal, branch ? 0.365 : 0.46)
+    .addScaledVector(g.forward, branch ? 0 : 0.52);
+  let goal,
+    choice,
+    blocked,
+    best = Infinity;
+  const attempt = (support, a, b) => {
+    const f = support.sample(a, b);
+    wrist.copy(f.point).addScaledVector(f.normal, 0.035);
+    if (!goal) goal = wrist.clone();
+    axis.subVectors(wrist, chest);
+    const length = axis.length();
+    const extension = max(0, length - 0.44);
+    let cost = wrist.distanceTo(goal) + 0.5 * extension;
+    if (cost >= best) return;
+    const hit = palmContact(wood, tree, support, side, wrist, f);
+    if (hit) {
+      if (hit.limb && !choice) (blocked ??= new Set()).add(hit.limb);
+      return hit;
+    }
+    const behind = axis.dot(f.normal);
+    const forearm = armContact(wood, tree, support.id, chest, axis.normalize(), length, 0.071);
+    // At a tight crotch the elbow can bend around a lip that the straight
+    // line from shoulder to wrist would clip. Prefer an unobstructed reach.
+    if (forearm) cost += 0.49 - 2 * forearm.gap;
+    cost += 2.4 * max(0, 0.045 + behind);
+    palm.copy(wrist).addScaledVector(f.forward, 0.13);
+    const separation = min(wrist.distanceTo(eye), palm.distanceTo(eye));
+    const lateral = axis.subVectors(wrist, g.point).dot(g.right) * side;
+    cost += 0.9 * max(0, 0.085 - lateral) + 1.6 * max(0, 0.22 - separation);
+    if (support !== g) {
+      cost += 0.055 + 0.064 * (1 - f.forward.dot(g.forward));
+      // When straddling a fork, leave space for the elbow by turning
+      // the palm onto the near face instead of reaching around the lip.
+      if (branch) cost += 0.55 * extension + 0.75 * max(0, 0.16 + behind);
+    }
+    if (cost < best) {
+      best = cost;
+      choice = { support, a, b };
+    }
+    return forearm;
+  };
+  const obstruction = attempt(g, reach, width);
+  if (!obstruction) return choice;
+  for (const [a, b] of inwardHolds) attempt(g, a * reach, b * width);
+  if (best < 0.19) return choice;
+
+  // The fork itself can serve as a foothold. Probe its facing side, then
+  // either flank. Keep enough bark beyond the wrist for all four digits.
+  function brace(limb, angles) {
+    const s = nearestArc(limb, chest),
+      end = nearestArc(limb, goal),
+      length = lengthOf(limb);
+    for (const d of [end, s, 0.5 * (s + end), s + 0.19, s - 0.19, s + 0.36, s - 0.36]) {
+      const along = clamp(d, 0.007, length - 0.007);
+      const f = branchFrame(limb, along);
+      axis.subVectors(chest, f.center);
+      const angle = around(f, axis.x, axis.y, axis.z);
+      for (const da of angles) {
+        for (const direction of [1, -1]) {
+          if ((direction > 0 ? length - along : along) < 0.15) continue;
+          attempt(onLimb(limb, along, angle + da, direction, g.forward), 0, 0);
+        }
+      }
+    }
+  }
+  const limb = obstruction.limb;
+  const faces = [0, 0.38, -0.38, 0.79, -0.79];
+  if (limb) brace(limb, faces);
+  else {
+    for (const dy of [0, 0.15, -0.15, 0.32, -0.32]) {
+      const h = goal.y - tree.y - 0.05 + dy;
+      const c = trunkAt(tree, h);
+      const support = onTrunk(tree, h, atan2(chest.x - c.x, c.z - chest.z));
+      for (const w of [0, 0.09, -0.09, 0.19, -0.19]) attempt(support, 0, w);
+    }
+  }
+  if (best > 0.39) {
+    for (const a of [reach, reach * 0.5, 0, -0.15, -0.3, reach + 0.21, reach + 0.35, -0.45]) {
+      if (a > g.ahead - 0.15) continue;
+      for (const shift of [0, 0.12, -0.12, 0.24, -0.24, 0.38, -0.38]) attempt(g, a, width + side * shift);
+    }
+  }
+  // In a crowded crown the nearest fork can force a long reach between
+  // two other boughs. Compare the facing bark of the intervening limbs
+  // before committing the paw to a distant hold.
+  if (blocked && best > 0.27) {
+    for (const other of [...blocked]) {
+      if (choice && (other === limb || other === g.id)) continue;
+      brace(other, other === limb ? [0.19, -0.19, 0.58, -0.58, 1.08, -1.08] : faces);
+      if (best <= 0.27) break;
+    }
+  }
+  return choice;
 }
 
 // Each rigid segment occupies the cells touched by its radius, with space

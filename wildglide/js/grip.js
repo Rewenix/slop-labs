@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import { clawGap } from './wood.js';
+import { armContact, clawGap, palmContact, pawHold } from './wood.js';
 
 const {
   Vector3,
@@ -7,9 +7,10 @@ const {
   Matrix4,
   MathUtils: { clamp, lerp, smoothstep },
 } = T;
-const { abs, min, max, hypot, sqrt, sin, PI } = Math;
+const { abs, min, max, hypot, sqrt, sin, cos, PI } = Math;
 const V = () => new Vector3();
 const axis = new Vector3(0, 1, 0);
+const arcProbes = [0.5, 0.3, 0.7, 0.1, 0.9, 0.4, 0.6, 0.2, 0.8];
 const holds = [
   [0, 0],
   [0.032, 0],
@@ -130,6 +131,7 @@ function createArm(geometry, fingers, rig, root) {
     n = V(),
     point = V();
   const elbow = V(),
+    outward = V(),
     shoulder = V(),
     pole = V(),
     arm = V(),
@@ -137,7 +139,8 @@ function createArm(geometry, fingers, rig, root) {
     inside = V();
   const upper = new Quaternion(),
     lower = new Quaternion();
-  const h = { hand, side, place, follow, a: 0, b: 0 };
+  const forearm = { palm: V(), elbow: V(), visible: true };
+  const h = { hand, side, place, release, fly, follow, forearm, a: 0, b: 0 };
   const tips = geometry.userData.clawTips;
 
   // Pin each claw to the *actual* bark rather than a common tangent plane.
@@ -202,7 +205,23 @@ function createArm(geometry, fingers, rig, root) {
     return gap;
   }
 
-  function place(support, a, b, arc = 0) {
+  function curl(branch, fan, arc) {
+    pose(
+      0,
+      0,
+      0,
+      0,
+      0,
+      lerp(14, 4 + 36 * fan, branch) + arc * 7,
+      lerp(3, -3, branch) + arc * 6,
+      0,
+      0.62 - 0.43 * arc,
+      0.32 + 0.53 * fan + 0.3 * arc
+    );
+  }
+  function place(support, a, b, wood) {
+    h.crossing = h.landing = null;
+    h.origin = support.id;
     h.a = a;
     h.b = b;
     // Brace against the woody lip of a cache instead of reaching into the hole.
@@ -243,6 +262,12 @@ function createArm(geometry, fingers, rig, root) {
         }
       }
     }
+    if (wood && support.id) {
+      const alternate = pawHold(wood, support, side, a, b);
+      if (alternate) ({ support, a, b } = alternate);
+    }
+    h.support = support.id;
+    h.tree = support.kind === 'branch' ? support.id?.tree : support.id;
     // If the desired grip straddles a tight bend, shift the wrist a few
     // centimeters to find a purchase for all four digits.
     let best = Infinity,
@@ -257,37 +282,32 @@ function createArm(geometry, fingers, rig, root) {
       const branch = branchWeight(support);
       const scale = lerp(0.041, 0.0395, branch);
       const normal = surface.normal;
-      hand.position.copy(surface.point).addScaledVector(normal, scale + arc * 0.075);
+      outward.copy(normal);
+      hand.position.copy(surface.point).addScaledVector(normal, scale);
+      if (wood && i && delta !== null && palmContact(wood, h.tree, support, side, hand.position, surface))
+        continue;
       orient(hand.quaternion, surface, base);
       hand.scale.set(side * scale, scale, scale);
       hand.updateMatrix();
       inverse.copy(hand.matrix).invert();
       u.furScale.value = scale;
       // Curl the wrist inward, open on recovery, close before taking weight.
-      const fan = lerp(1, smoothstep(support.radius, 0.084, 0.29), branch);
-      pose(
-        0,
-        0,
-        0,
-        0,
-        0,
-        lerp(14, 4 + 36 * fan, branch) + arc * 7,
-        lerp(3, -3, branch) + arc * 6,
-        0,
-        0.62 - 0.43 * arc,
-        0.32 + 0.53 * fan + 0.3 * arc
-      );
-      contact.mesh.visible = hand.userData.planted = arc === 0;
+      h.branch = branch;
+      h.fan = lerp(1, smoothstep(support.radius, 0.084, 0.29), branch);
+      curl(branch, h.fan, 0);
+      contact.mesh.visible = hand.userData.planted = true;
       contact.mesh.position.z = 0;
-      if (arc) break;
       let gap = pin(surface, support, w, reach);
-      if (gap < -0.0008) break;
+      if (gap < -0.0008 && (gap >= -0.009 || gap === -1)) break;
       // Let the pads compress a little before looking for another foothold.
       // The small contact shadows remain on the stationary bark.
       if (gap < 0.006) {
-        const give = gap + 0.0029;
+        // A tight bend can lift the bark under all four tips. In that case
+        // raise the whole pad, leaving just the tips embedded in the wood.
+        const give = max(-0.031, gap + 0.0029);
         hand.position.addScaledVector(surface.normal, -give);
         hand.updateMatrix();
+        inverse.copy(hand.matrix).invert();
         contact.mesh.position.z = give / scale;
         gap = -Infinity;
         for (let j = 0; j < tips.length; j++) {
@@ -306,6 +326,132 @@ function createArm(geometry, fingers, rig, root) {
       }
     }
   }
+  // Select both endpoints before release. During a step the hand has one
+  // destination, even if a different side of the fork becomes closer.
+  const start = V(),
+    end = V(),
+    via = V(),
+    previousWrist = V(),
+    initial = new Quaternion(),
+    final = new Quaternion();
+  const pinned = bones.map(() => new Matrix4());
+  function release(support, a, b, wood) {
+    start.copy(hand.position);
+    previousWrist.copy(start);
+    initial.copy(hand.quaternion);
+    const landing = { source: h.support, branch: h.branch, fan: h.fan, scale: hand.scale.y };
+    place(support, a, b, wood);
+    // Keep the solved fingers and their contact marks for touchdown.
+    // The shoulder and elbow continue to move independently.
+    for (let i = 1; i < bones.length; i++) pinned[i].copy(bones[i]);
+    h.landing = landing;
+    end.copy(hand.position);
+    final.copy(hand.quaternion);
+    landing.target = h.support;
+    via.set(0, 0, 0);
+    const length = arm.subVectors(end, start).length();
+    if (wood && length > 0.2) {
+      const hit = wood.contact(start, {
+        axis: arm.normalize(),
+        low: length * 0.16,
+        high: length * 0.84,
+        radius: 0.086,
+      });
+      if (hit && hit.gap < -0.054) {
+        const chord = to.copy(arm);
+        via
+          .set(hit.nx, hit.ny, hit.nz)
+          .projectOnPlane(chord)
+          .setLength(0.034 - hit.gap);
+        // A tight fork may put several limbs in the path. Bend the entire
+        // arc around them before leaving the bark, so the wrist cannot flip
+        // to the opposite face of a branch midway through the stride.
+        for (let pass = 0; pass < 2; pass++) {
+          let adjusted = false;
+          for (const t of arcProbes) {
+            const w = 4 * t * (1 - t);
+            q.slerpQuaternions(initial, final, t);
+            n.set(0, 0, 1).applyQuaternion(q);
+            arm.set(0, 1, 0).applyQuaternion(q);
+            point
+              .lerpVectors(start, end, t)
+              .addScaledVector(n, 0.06 * w)
+              .addScaledVector(via, w);
+            const block = wood.contact(point, { axis: arm, low: 0, high: 0.13, radius: 0.085 });
+            if (!block || block.gap >= -0.015) continue;
+            mid.set(block.nx, block.ny, block.nz).projectOnPlane(chord).normalize();
+            via.addScaledVector(mid, (0.012 - block.gap) / w).clampLength(0, 0.72);
+            adjusted = true;
+          }
+          if (!adjusted) break;
+        }
+      }
+    }
+    return length + via.length();
+  }
+  function fly(t, arc, wood, eye) {
+    const { landing } = h;
+    hand.quaternion.slerpQuaternions(initial, final, t);
+    outward.set(0, 0, 1).applyQuaternion(hand.quaternion);
+    hand.position
+      .lerpVectors(start, end, t)
+      .addScaledVector(outward, arc * 0.075)
+      .addScaledVector(via, 4 * t * (1 - t));
+    h.support = t < 0.5 ? landing.source : landing.target;
+    if (wood && t < 1) {
+      const turn = -side * lerp(0.19, 0.6 * h.fan, h.branch);
+      arm.set(sin(turn), cos(turn), 0).applyQuaternion(hand.quaternion);
+      // On an inverted transfer the head can cross the wrist's path.
+      // Keep the free paw outside the face without following gaze.
+      if (eye) {
+        mid.subVectors(hand.position, eye);
+        mid.addScaledVector(arm, clamp(-mid.dot(arm), 0, 0.13));
+        const distance = mid.length();
+        if (distance < 0.18)
+          hand.position.addScaledVector(mid.normalize(), (0.18 - distance) * min(1, arc * 2));
+      }
+      // On a slow frame the chord between two samples of a curved
+      // reach can cut across a third limb. Steer around its near edge
+      // before fitting the palm, keeping both planned holds fixed.
+      const step = mid.subVectors(hand.position, previousWrist).length();
+      if (step > 0.16) {
+        const hit = wood.contact(previousWrist, {
+          axis: mid.normalize(),
+          low: 0.18 * step,
+          high: 0.88 * step,
+          radius: 0.039,
+          ignore: landing.source,
+          exclude: landing.target,
+        });
+        if (hit) {
+          const slide = min(0.16, ((0.004 - hit.gap) * step) / hit.height);
+          hand.position.addScaledVector(mid.set(hit.nx, hit.ny, hit.nz), slide);
+        }
+      }
+      for (let i = 0; i < 6; i++) {
+        const hit = armContact(wood, h.tree, null, hand.position, arm, 0.13, 0.084);
+        if (!hit) break;
+        const into = (hit.limb || hit.tree) === h.support;
+        const give = into ? (0.048 + 0.04 * (hit.r || 1)) * max(0, 1 - arc * 2.4) : 0;
+        const push = 0.002 - hit.gap - give;
+        if (push <= 0) break;
+        hand.position.x += hit.nx * push;
+        hand.position.y += hit.ny * push;
+        hand.position.z += hit.nz * push;
+      }
+      previousWrist.copy(hand.position);
+    }
+    const scale = lerp(landing.scale, u.furScale.value, t);
+    hand.scale.set(side * scale, scale, scale);
+    hand.updateMatrix();
+    inverse.copy(hand.matrix).invert();
+    contact.mesh.visible = hand.userData.planted = t === 1;
+    if (t < 1) curl(lerp(landing.branch, h.branch, t), lerp(landing.fan, h.fan, t), arc);
+    else {
+      for (let i = 1; i < bones.length; i++) bones[i].copy(pinned[i]);
+      h.landing = h.crossing = null;
+    }
+  }
   // Map the three bind-pose sections (wrist, elbow, shoulder) to a bent
   // arm in paw space. Transport roll about the whole chain to avoid flips.
   function segment(matrix, rotation, delta, span, offset, origin) {
@@ -319,7 +465,18 @@ function createArm(geometry, fingers, rig, root) {
     e[13] = origin.y + offset * e[5];
     e[14] = origin.z + offset * e[6];
   }
-  function follow(g, camera, chin) {
+  // Pivot the free end of an arm segment outside the head. Moving just
+  // the end points clear would still leave the forearm across the eye.
+  function clearHead(camera, fixed, free, radius) {
+    to.subVectors(free, fixed);
+    from.subVectors(fixed, camera.position);
+    const t = clamp(-to.dot(from) / max(0.0001, to.lengthSq()), 0, 1);
+    const gap = from.addScaledVector(to, t).length();
+    if (gap >= radius || t < 0.05) return false;
+    free.addScaledVector(from.normalize(), min(0.19, (radius - gap) / max(0.15, t)));
+    return true;
+  }
+  function follow(g, camera, chin, wood) {
     const branch = branchWeight(g);
     shoulder
       .copy(g.point)
@@ -356,18 +513,92 @@ function createArm(geometry, fingers, rig, root) {
         const overhead = smoothstep(arm.y, 0, 0.4);
         const across = 1 - smoothstep(abs(facing), 0.1, 0.58);
         const spread = side * 0.205 * clamp(facing * 1.63, -1, 1);
-        const x = clamp(spread * (1 + 0.7 * overhead) + 0.58 * arm.x, -0.34, 0.34);
-        mid.set(x, -0.28, -0.145).applyMatrix4(camera.matrixWorld);
+        // As a planted paw passes above the top of the view, let the
+        // shoulder rise behind the head. Sweep the elbow outwards first
+        // so the upper arm doesn't pass between the eye and the chest.
+        const top = camera.projectionMatrix.elements[5] * arm.y + arm.z;
+        const back = mid.setFromMatrixColumn(camera.matrixWorld, 2).dot(g.forward);
+        const depth = (1 - branch) * smoothstep(back, 0.2, 0.6);
+        const up =
+          (1 - smoothstep(branch, 0.2, 0.6)) * smoothstep(top, 0.015, 0.31) * smoothstep(back, 0.45, 0.82);
+        const arc = sqrt(4 * up * (1 - up));
+        // As the gaze passes a planted paw on a bough, carry the elbow
+        // across the view with the wrist instead of leaving it in front
+        // of the eye at a sharp angle.
+        const crossing = branch * smoothstep(-arm.x * side, 0.01, 0.3) * smoothstep(facing, -0.3, 0.32);
+        const tucked = lerp(spread * (1 + 0.7 * overhead) + 0.58 * arm.x, 0.18 * arm.x, crossing);
+        const x = lerp(clamp(tucked, -0.34, 0.34), side * 0.465, arc);
+        mid
+          .set(x, -0.28 - 0.1 * depth, lerp(-0.145 - 0.135 * depth, 0.23, up))
+          .applyMatrix4(camera.matrixWorld);
         shoulder.lerp(mid, weight);
         mid.set(x * 0.85, -0.37, -0.075).applyMatrix4(camera.matrixWorld);
         inside.lerp(mid, weight);
         mid
           .set(x * 1.31 + spread * 0.45 * overhead, -0.15 - 0.08 * across, -0.245 + 0.1 * across)
-          .lerp(arm, 0.44)
-          .applyMatrix4(camera.matrixWorld);
+          .lerp(arm, 0.44);
+        mid.x = lerp(mid.x, x, arc);
+        mid.y = lerp(mid.y, 0.19, up) + 0.25 * arc - 0.116 * crossing;
+        mid.z = lerp(mid.z - 0.1 * depth, 0.255, up);
+        mid.applyMatrix4(camera.matrixWorld);
         elbow.lerp(mid, weight * 0.85);
       }
     }
+    if (wood) {
+      // Pivot the forearm about the fixed wrist. In a narrow fork, fold
+      // the elbow closer if the first corrections leave it wedged.
+      for (let i = 0; i < 10; i++) {
+        if (i === 4) elbow.lerp(hand.position, 0.35);
+        // Two converging boughs can push the elbow back and forth.
+        // Shorten the lever again to tuck it into the open space by
+        // the wrist before making the last clearance corrections.
+        if (i === 7) elbow.lerp(hand.position, 0.55);
+        if (camera) clearHead(camera, hand.position, elbow, 0.18);
+        arm.subVectors(elbow, hand.position);
+        const clearance = 0.058 - arm.dot(outward);
+        if (clearance > 0) {
+          elbow.addScaledVector(outward, clearance);
+          arm.subVectors(elbow, hand.position);
+        }
+        const length = arm.length();
+        const hit =
+          armContact(wood, h.tree, h.support, hand.position, arm.normalize(), length, 0.058) ||
+          (i < 6 &&
+            wood.contact(hand.position, { axis: arm, low: length * 0.5, high: length, radius: 0.054 }));
+        if (!hit) break;
+        const k = min(0.27, ((0.004 - hit.gap) * length) / max(0.042, hit.height));
+        elbow.x += hit.nx * k;
+        elbow.y += hit.ny * k;
+        elbow.z += hit.nz * k;
+      }
+      // When backing past an overhang the hand may still be planted
+      // above it. Draw the upper arm around the lip as the head passes.
+      if (camera)
+        for (let i = 0; i < 7; i++) {
+          arm.subVectors(shoulder, elbow);
+          const length = arm.length();
+          const hit = wood.contact(elbow, { axis: arm.normalize(), low: 0, high: length, radius: 0.054 });
+          if (hit) {
+            const lift = min(0.24, ((0.006 - hit.gap) * length) / max(0.04, hit.height));
+            pole.setFromMatrixColumn(camera.matrixWorld, 2);
+            mid.set(hit.nx, hit.ny, hit.nz);
+            if (mid.dot(pole) > -0.15) mid.lerp(pole, 0.4).normalize();
+            shoulder.addScaledVector(mid, lift);
+          }
+          if (!clearHead(camera, elbow, shoulder, 0.191) && !hit) break;
+          shoulder.addScaledVector(chin.normal, -max(0, chin.distanceToPoint(shoulder) + 0.084));
+          // Stop at the first point safely under the chin. This keeps
+          // the hidden end of a reaching arm close to the chest.
+          const depth = chin.distanceToPoint(elbow);
+          const edge = depth - chin.distanceToPoint(shoulder);
+          if (edge > 0 && length > 0.42)
+            shoulder.lerp(elbow, clamp(1 - max(0.42 / length, (depth + 0.085) / edge), 0, 1));
+        }
+    }
+    // Let nearby soft shoots bend against the posed forearm in world space.
+    forearm.elbow.copy(elbow);
+    forearm.palm.set(0, 1.3, 0).applyMatrix4(bones[1]).applyMatrix4(hand.matrix);
+    forearm.visible = hand.visible;
     elbow.applyMatrix4(inverse);
     shoulder.applyMatrix4(inverse);
     inside.applyMatrix4(inverse);
@@ -400,6 +631,7 @@ export function createGrip(geometry, fingers, makeRig) {
   root.visible = false;
   const chin = new T.Plane();
   const arms = [-1, 1].map((side) => createArm(geometry, fingers, makeRig(side), root));
+  root.userData.forearms = arms.map((h) => h.forearm);
   const sky = V(),
     previous = V(),
     delta = V(),
@@ -413,12 +645,14 @@ export function createGrip(geometry, fingers, makeRig) {
     next = 1;
   let speedA = 0,
     speedB = 0,
-    lastRadius = 0,
-    startA = 0,
-    startB = 0;
+    lastRadius = 0;
   function update(s, g, offering, restart) {
     root.visible = !!g;
     if (!g) {
+      for (const h of arms) {
+        h.origin = h.support = h.tree = h.crossing = h.landing = null;
+        h.forearm.visible = false;
+      }
       active = null;
       swinging = null;
       return;
@@ -442,7 +676,22 @@ export function createGrip(geometry, fingers, makeRig) {
       speedA = speedB = 0;
       for (const h of arms) {
         const hold = g.hand?.(h.side) || g;
-        h.place(hold, reachAhead(hold) + h.side * 0.037, gripWidth(hold) * h.side, g.lift?.(h.side));
+        if (hold.from) {
+          if (h.crossing !== g.id) {
+            if (h.origin !== hold.from.id || !h.hand.userData.planted)
+              h.place(
+                hold.from,
+                reachAhead(hold.from) + h.side * 0.037,
+                gripWidth(hold.from) * h.side,
+                s.wood
+              );
+            h.release(hold.to, reachAhead(hold.to) + h.side * 0.037, gripWidth(hold.to) * h.side, s.wood);
+            h.crossing = g.id;
+          }
+          h.fly(hold.progress, g.lift(h.side), s.wood, s.camera?.position);
+        } else if (g.transfer && h.crossing === g.id) h.fly(1, 0, s.wood);
+        else if (!g.transfer || h.origin !== hold.id || !h.hand.userData.planted)
+          h.place(hold, reachAhead(hold) + h.side * 0.037, gripWidth(hold) * h.side, s.wood);
       }
     } else {
       const limit = (g.ahead ?? Infinity) - 0.145;
@@ -480,28 +729,24 @@ export function createGrip(geometry, fingers, makeRig) {
         if (swinging) {
           next = -swinging.side;
           phase = 0;
-          startA = swinging.a + da;
-          startB = swinging.b + db;
           const other = arms[swinging.side > 0 ? 0 : 1];
           const spare = (other.a - a) * Math.sign(speedA) + 0.23;
-          duration = min(stepTime, max(dt * 1.35, spare / max(0.01, speed) + dt));
+          duration = max(0.058, min(stepTime, spare / max(0.01, speed) + dt));
+          const lead = moving ? clamp(speedA * (1.5 * duration - dt + 0.01), -0.37, 0.4) : 0;
+          const across = moving ? clamp(speedB * (1.58 * duration - dt), -b, b) : 0;
+          const length = swinging.release(g, min(limit, a + lead), b * swinging.side + across, s.wood);
+          // Give a longer reach around a fork time to follow its full arc.
+          duration = max(duration, min(0.116, length / 17));
         }
       }
       if (swinging) {
         phase = min(1, phase + dt / duration);
         if (offering) phase = 1;
         const h = swinging;
-        const lead = moving ? clamp(speedA * (0.5 * duration + 0.01), -0.213, 0.226) : 0;
-        const across = moving ? clamp(speedB * duration * 0.58, -b * 0.46, b * 0.46) : 0;
         const lift = phase < 1 ? sin(PI * phase) ** 2 * (s.reducedMotion ? 0.4 : 1) : 0;
         const weight = smoothstep(phase, 0, 1);
-        h.place(
-          g,
-          min(limit, lerp(startA, a + lead, weight)),
-          lerp(startB, b * h.side + across, weight),
-          lift
-        );
-        if (phase === 1) swinging = null;
+        h.fly(weight, lift, s.wood, s.camera?.position);
+        if (weight === 1) swinging = null;
       }
     }
     previous.copy(g.point);
@@ -519,7 +764,7 @@ export function createGrip(geometry, fingers, makeRig) {
     }
     for (const h of arms) {
       h.hand.visible = !(offering && h.side > 0);
-      h.follow(g, s.camera, chin);
+      h.follow(g, s.camera, chin, s.wood);
       light(h.hand.material, s, sky);
     }
   }
@@ -532,5 +777,12 @@ export function createGrip(geometry, fingers, makeRig) {
     });
     root.clear();
   }
-  return { root, update, dispose };
+  return {
+    root,
+    update,
+    dispose,
+    get stride() {
+      return swinging && { side: swinging.side, phase, duration, speedA, speedB };
+    },
+  };
 }

@@ -30,8 +30,11 @@ node --test .tools/*.test.mjs .tools/predator-check.mjs
 
 The tests cover movement, grip and branch transfers, predator behavior,
 collision geometry, animated animal models and complete routes through
-all three forests. Route tests reproduce normal keyboard and analog stick
-inputs. They run the game logic without a WebGL context.
+all three forests. The grip tests compare the skinned paws and forearms
+against the bark geometry during turns, steps and fork transfers. The
+foliage tests check close contact, recovery and canopy visibility. Route
+tests reproduce normal keyboard and analog stick inputs. These tests run
+without a WebGL context.
 
 For manual rendering checks, start a development server in `wildglide/`.
 

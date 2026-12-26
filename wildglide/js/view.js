@@ -227,16 +227,14 @@ export class ForestView {
     if (!custom) this.camera(dt);
     cam.updateMatrixWorld();
     m.uniforms.seconds.value = time;
-    const cl = m.uniforms.climbing;
-    cl.value = damp(cl.value, +clinging(p), 14, dt);
     const level =
       this.settings.quality === 'low' ? 0.62 : this.settings.quality === 'auto' ? 0.38 + 0.62 * this.auto : 1;
     this.visibility.update(cam, level);
     this.ground(cam.position, level);
-    this.canopy(cam.position);
+    const brush = this.canopy(cam.position, dt, p);
     this.breeze(this.canvas.height, p, this.settings.reduced);
     for (const l of this.landmarks) l.update?.(time);
-    this.food.update(run, cam, time);
+    this.food.update(run, cam, time, brush);
     const animal = (model, f, i) => {
       const d = dist(f, cam.position);
       const obj = model.object;
@@ -266,6 +264,7 @@ export class ForestView {
         time,
         camera: cam,
         grip: gripSurface(p),
+        wood: run.move.bark.wood,
         aspect: cam.aspect,
         mode: p.mode,
         speed: p.speed,
@@ -285,6 +284,7 @@ export class ForestView {
         reducedMotion: this.settings.reduced,
       });
     } else this.paws.gripRoot.visible = false;
+    brush.clearPaws(this.paws.gripRoot);
     r.info.reset();
     this.water?.render(r, cam, level < 0.82 ? 'low' : this.settings.quality);
     r.setRenderTarget(null);

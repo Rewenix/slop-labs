@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 import { TAU, random, clamp, flat, smooth, lerp, wrap, bearing } from './math.js';
 import { Batch, V, tint, tube, bounds, Visibility } from './mesh.js';
 import { attachment, poseAcorn, fitToSoil } from './acorns.js';
+import { bindShoots, flexible, moveShoot } from './brush.js';
 const { sin, cos } = Math;
 
 function paint(size, draw, linear = false) {
@@ -204,10 +205,17 @@ function shoots(group, w, low) {
     foliage = new Batch(),
     visibility = new Visibility();
   const brown = [0.38, 0.225, 0.105];
+  const spurs = [];
   for (const n of w.nuts) {
     if (!n.stem) continue;
     const rng = random(n.id * 313 + 31);
     const { from, tip, out, ahead } = n.stem;
+    // Fruiting spurs are stiffer. Limit the stalk's travel so the acorn
+    // stays clear of the supporting limb and close to its pickup point.
+    const spur = { from, tip, travel: 0.14 };
+    spurs[n.id] = spur;
+    const start = branch.weight.length,
+      firstLeaf = foliage.weight.length;
     const node = (t, h, r, d, z) => {
       const p = from.clone().lerp(tip, t).addScaledVector(out, d).addScaledVector(ahead, z);
       p.y += h;
@@ -308,12 +316,14 @@ function shoots(group, w, low) {
       }
     }
     const box = bounds(tip, 1.5);
+    flexible(branch, start, spur);
+    flexible(foliage, firstLeaf, spur);
     branch.part(box, 46);
     foliage.part(box, 46);
   }
-  branch.mesh(group, bark, false, true, visibility);
-  foliage.mesh(group, leafMat, false, true, visibility);
-  return { visibility, leaf, wood };
+  bindShoots(branch, branch.mesh(group, bark, false, true, visibility));
+  bindShoots(foliage, foliage.mesh(group, leafMat, false, true, visibility));
+  return { visibility, leaf, wood, spurs };
 }
 
 export function forage(w, scene, paws, low = false) {
@@ -363,7 +373,7 @@ export function forage(w, scene, paws, low = false) {
   const group = new T.Group();
   group.name = 'Acorns';
   scene.add(group);
-  const { visibility, leaf, wood } = shoots(group, w, low);
+  const { visibility, leaf, wood, spurs } = shoots(group, w, low);
   function instances(geo, mat, n = w.nuts.length) {
     const obj = new T.InstancedMesh(geo, mat, n);
     obj.frustumCulled = false;
@@ -511,7 +521,7 @@ export function forage(w, scene, paws, low = false) {
   for (const obj of [body, crown, farBody, farCap]) obj.setColorAt(0, white);
   return {
     pose,
-    update(run, cam, t) {
+    update(run, cam, t, brush) {
       let j = 0,
         k = 0,
         num = 0;
@@ -519,10 +529,16 @@ export function forage(w, scene, paws, low = false) {
       test.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       visibility.update(cam);
       for (const n of w.nuts) {
+        const spur = spurs[n.id];
+        if (brush && spur) moveShoot(spur, brush);
         sphere.center.copy(n.fruit);
         const distance = sphere.center.distanceToSquared(cam.position);
         if (n.taken || distance > 1600 || !test.intersectsSphere(sphere)) continue;
         poseAcorn(dummy, n, t);
+        if (spur?.bend) {
+          dummy.position.add(spur.bend.shift);
+          dummy.updateMatrix();
+        }
         const tone = tones[n.id % tones.length];
         if (distance < 100) {
           for (const o of nutParts) o.setMatrixAt(j, dummy.matrix);

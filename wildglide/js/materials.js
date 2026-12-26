@@ -1,8 +1,71 @@
 import * as T from '../vendor/three.module.min.js';
+import { Brush } from './brush.js';
+
+// Shared by the small foliage meshes and the leaves blowing across a trail.
+// The displaced volume follows the squirrel, independent of the look angle.
+export const contact = /* glsl */ `
+  uniform vec3 brushEye;
+  uniform vec3 brushBody;
+  uniform vec3 brushTrail;
+  vec3 awayFromSegment(vec3 p,vec3 a,vec3 b) {
+    vec3 span=b-a, v=p-a;
+    float t=clamp(dot(v,span)/max(.001,dot(span,span)),0.,1.);
+    return v-span*t;
+  }
+  vec3 awayFromBody(vec3 p) {
+    return awayFromSegment(p,brushEye,brushBody);
+  }
+  vec3 leafPush(vec3 offset,float radius) {
+    float d=length(offset);
+    float pressure=max(radius-d,0.);
+    return offset*(.82*pressure/max(.15,d));
+  }
+`;
 
 const vertex = /* glsl */ `
   attribute float weight;
   uniform float seconds;
+  ${contact}
+  #ifdef SHOOT
+    attribute vec3 curve;
+    attribute vec3 knot;
+    uniform vec3 brushPalms[2];
+    uniform vec3 brushElbows[2];
+    #ifdef SPRIG
+      attribute vec4 petiole;
+    #endif
+    // Both knots of a twig have to go around the same side of each
+    // limb. Project them onto a common plane tangent to the capsule.
+    vec3 slide(vec3 node, vec3 root, vec3 a, vec3 b, float radius) {
+      float gap=length(awayFromSegment(node,a,b));
+      if(gap>radius+.36) return node;
+      vec3 start=awayFromSegment(root,a,b);
+      float dist=max(.001,length(start));
+      vec3 n=start/dist;
+      vec3 tangent=cross(b-a,n);
+      tangent/=max(.001,length(tangent));
+      float c=min(1.,radius/dist);
+      float turn=clamp(7.*dot(tangent,normalize(instanceMatrix[2].xyz)),-1.,1.);
+      float s=turn*sqrt(1.-c*c);
+      vec3 side=n*sqrt(1.-s*s)+tangent*s;
+      float amount=max(.0,radius-dot(node-root+start,side));
+      return node+side*amount*(1.-smoothstep(.11,.35,gap-radius))*smoothstep(.0,.14,distance(node,root));
+    }
+    vec3 bendAt(vec3 joint) {
+      vec3 node=(instanceMatrix*vec4(joint,1.)).xyz;
+      float along=clamp(joint.z,0.,1.);
+      node+=curve*(along*(1.-along));
+      node+=vec3(.055,.016,.028)*along*sin(node.z*.68+node.x*.34+seconds*1.76);
+      if(distance(brushEye,node)<1.4) {
+        vec3 root=instanceMatrix[3].xyz;
+        node=slide(node,root,brushEye,brushBody,.369);
+        for(int i=0;i<2;i++){
+          node=slide(node,root,brushPalms[i],brushElbows[i],.108);
+        }
+      }
+      return node;
+    }
+  #endif
   varying vec2 tex;
   varying vec3 pos;
   varying vec3 N;
@@ -12,10 +75,29 @@ const vertex = /* glsl */ `
     pos=position;
     N=normal;
     tint=color;
-    #ifdef SPRIG
-      pos=(instanceMatrix*vec4(position,1.)).xyz;
+    #ifdef SHOOT
       N=normalize(mat3(instanceMatrix)*normal);
-      tint*=instanceColor;
+      #ifdef SPRIG
+        vec3 node=mix(bendAt(knot),bendAt(petiole.xyz),petiole.w);
+        vec3 base=mix(knot,petiole.xyz,petiole.w);
+        float size=min(1.,3.05/length(instanceMatrix[2].xyz));
+        pos=node+mat3(instanceMatrix)*((position-base)*size);
+        tint*=instanceColor;
+        if(weight>0. && distance(brushEye,pos)<1.3) {
+          pos+=weight*2.15*leafPush(awayFromBody(pos),.43);
+        }
+      #else
+        pos=bendAt(knot)+mat3(instanceMatrix)*(position-knot);
+      #endif
+    #endif
+    #ifdef GROUND_COVER
+      if(weight>0. && distance(brushEye,pos)<2.2){
+        vec3 d=awayFromBody(pos);
+        vec3 wake=awayFromSegment(pos,brushBody,brushTrail);
+        if(dot(wake,wake)<dot(d,d))d=wake;
+        vec3 push=leafPush(d,.81);
+        pos+=min(1.,weight*2.7)*vec3(push.x,-length(push)*.64,push.z);
+      }
     #endif
     #ifdef WIND
       float breeze=.60*sin(pos.x*.29+pos.z*.24+seconds*1.65)
@@ -39,7 +121,6 @@ export const common = /* glsl */ `
   uniform float shadowSize;
   uniform float seconds;
   uniform float season;
-  uniform float climbing;
   varying vec2 tex;
   varying vec3 pos;
   varying vec3 N;
@@ -62,8 +143,26 @@ export const common = /* glsl */ `
   float canopy(vec3 point){
     vec3 proj=(shadowBasis*vec4(point,1.)).xyz;
     if(min(proj.x,proj.y)<.001 || max(proj.x,proj.y)>.999)return .58;
-    #ifdef ECONOMY
+    #if defined(ECONOMY) && !defined(WOOD)
       return shadowTest(proj.xy,proj.z-.000235);
+    #elif defined(ECONOMY)
+      // The nearest shadow texel can fill a palm at climbing distance.
+      if(distance(cameraPosition,point)>12.)return shadowTest(proj.xy,proj.z-.000235);
+    #endif
+    #ifdef WOOD
+      // Filter the projected leaf shadows with a separable quadratic
+      // B-spline at arm's length. Keep the cheaper distant path.
+      if(distance(cameraPosition,point)<3.){
+        vec2 st=proj.xy*shadowSize;
+        vec2 f=fract(st),uv=(floor(st)+.5)/shadowSize;
+        vec2 l=.5*(1.-f)*(1.-f),r=.5*f*f,m=1.-l-r;
+        float s=1./shadowSize,z=proj.z-.000235;
+        vec3 h=vec3(l.x,m.x,r.x);
+        float a=dot(h,vec3(shadowTest(uv-s,z),shadowTest(uv-vec2(0.,s),z),shadowTest(uv+vec2(s,-s),z)));
+        float b=dot(h,vec3(shadowTest(uv-vec2(s,0.),z),shadowTest(uv,z),shadowTest(uv+vec2(s,0.),z)));
+        float c=dot(h,vec3(shadowTest(uv+vec2(-s,s),z),shadowTest(uv+vec2(0.,s),z),shadowTest(uv+s,z)));
+        return dot(vec3(l.y,m.y,r.y),vec3(a,b,c));
+      }
     #endif
     vec2 xy=proj.xy*shadowSize-.5;
     float z=proj.z-.000235;
@@ -121,14 +220,7 @@ const solid =
       bump.xy*=.87;
       float mossWeight=mask;
       if(mask<-.5){
-        bool twig=mask< -2.;
-        if(twig){
-          float distanceFromEye=length(pos-cameraPosition);
-          float clearance=mix(.38,.82,climbing);
-          float fade=smoothstep(clearance,clearance+.45,distanceFromEye);
-          if(fade<1.&&fade<hash(gl_FragCoord.xy))discard;
-        }
-        mossWeight=twig?0.:-mask-1.;
+        mossWeight=mask< -2.?0.:-mask-1.;
       }
       if(mossWeight>.005){
         float moss=smoothstep(.35,.76,noise(pos.xz*1.62+pos.y*.91)+.17*noise(pos.xy*6.2));
@@ -153,25 +245,15 @@ const foliage =
     float alpha=leaf.a;
     vec3 view=cameraPosition-pos;
     float d=length(view);
-    #if defined(BOUGH) || defined(SPRIG)
-      // Keep a narrow sightline through the nearest foliage. A leaf
-      // brushing the edge of the player's vision can still pass close by.
-      float ahead=smoothstep(.819,.998,(mat3(viewMatrix)*view).z/max(d,.01));
-    #endif
     #ifdef BOUGH
-      // An opening in the canopy around the eyes keeps the flight path readable.
+      // The broad billboard gives way to individual 3D leaves at this range.
       vec3 plane=normalize(cross(dFdx(pos),dFdy(pos)));
       float edge=abs(dot(plane,view/d));
-      alpha*=smoothstep(3.21,6.65,d-.96*ahead);
+      alpha*=smoothstep(3.21,6.65,d);
       alpha*=mix(smoothstep(.04,.31,edge),1.,smoothstep(4.,8.,d));
     #endif
-    #ifdef GROUND_COVER
-      // Soft leaves can bend out of the way of the squirrel's face and
-      // forearms without making the supporting limb disappear.
-      if(d<1.38)alpha*=smoothstep(.21+.49*climbing,.74+.64*climbing,d);
-    #endif
     #ifdef SPRIG
-      alpha*=smoothstep(.75,2.13,d-2.37*ahead)*(1.-smoothstep(5.89,7.44,d));
+      alpha*=1.-smoothstep(5.89,7.44,d);
     #endif
     if(alpha<.366)discard;
     vec3 n=normalize(N);
@@ -202,6 +284,14 @@ const foliage =
     #endif
 ` +
   out;
+const twig =
+  common +
+  /* glsl */ `
+  void main() {
+    vec3 result=lit(vec3(.073,.037,.014),normalize(N),1.,.72,0.);
+` +
+  out;
+
 const terrain =
   common +
   /* glsl */ `
@@ -281,13 +371,18 @@ export async function makeTextures(renderer, low) {
 
 export function woodlandMaterials(map, textures, sun, low) {
   const lightDir = sun.position.clone().normalize();
+  const brush = new Brush();
   const uniforms = {
     seconds: { value: 0 },
     shadowBasis: { value: sun.shadow.matrix },
     shadowSize: { value: sun.shadow.mapSize.x },
     shadows: { value: null },
     season: { value: map.id },
-    climbing: { value: 0 },
+    brushEye: { value: brush.eye },
+    brushBody: { value: brush.body },
+    brushTrail: { value: brush.tail },
+    brushPalms: { value: brush.palms },
+    brushElbows: { value: brush.elbows },
     lightDir: { value: lightDir },
     lightTint: { value: sun.color },
     mist: { value: new T.Color(map.fog) },
@@ -317,6 +412,7 @@ export function woodlandMaterials(map, textures, sun, low) {
       { baseTex: { value: textures[key] } },
       T.DoubleSide
     );
+    if (flag === 'SPRIG') m.defines.SHOOT = 1;
     // The automatic static depth pass uses this same atlas silhouette.
     m.map = textures[key];
     m.alphaTest = 0.78;
@@ -325,11 +421,13 @@ export function woodlandMaterials(map, textures, sun, low) {
   }
   return {
     uniforms,
+    brush,
     tree: ['oak', 'ash', 'pine', 'maple'].map(wood),
     rock: wood('stone'),
     leaves: green('boughs', 'BOUGH'),
     plants: green('plants', 'GROUND_COVER'),
     details: green('plants', 'SPRIG'),
+    twigs: make(twig, { SHOOT: 1 }, {}),
     distant: green('woodline', 'IMPOSTOR'),
     floor: make(
       terrain,
