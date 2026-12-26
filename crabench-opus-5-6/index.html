@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>crabench-opus 5.6: a shore crab</title>
+<meta name="description" content="A life-size shore crab on a wet beach, built with Three.js. Send it across the sand, feed it a mussel, or annoy it and see what happens.">
+<meta name="theme-color" content="#0d4552">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%230d4552'/%3E%3Cg fill='none' stroke='%23e2512a' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M9 17 5 14M8.500 20 4 20M10 23 6 26M23 17l4-3M23.500 20h4.500M22 23l4 3M12 14 9 10M20 14l3-4'/%3E%3C/g%3E%3Cellipse cx='16' cy='19' rx='8' ry='5.500' fill='%23e2512a'/%3E%3Cpath d='M9.500 11A3.600 3.600 0 1 1 10 5L8 8zM22.500 11A3.600 3.600 0 1 0 22 5l2 3z' fill='%23e2512a'/%3E%3Ccircle cx='13.500' cy='14' r='1.500' fill='%23f2f6f3'/%3E%3Ccircle cx='18.500' cy='14' r='1.500' fill='%23f2f6f3'/%3E%3C/svg%3E">
+<link rel="preload" href="./assets/fonts/cabin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.min.js" } }</script>
+<link rel="modulepreload" href="./vendor/three.min.js">
+<link rel="preload" href="./assets/crab.glb" as="fetch" crossorigin>
+</head>
+<body>
+<main class="picture">
+  <canvas id="view" tabindex="0" aria-label="A red shore crab standing on wet sand in front of the sea. Click the sand to send it there, click the crab to annoy it, drag to look around, or steer it with the arrow keys."></canvas>
+  <nav class="home"><a href="../">Back to Slop Labs</a><span>crabench-opus 5.6</span></nav>
+  <p class="caption" id="caption" role="status">Digging up a crab</p>
+</main>
+<footer class="band" id="band">
+  <div class="name">
+    <h1>Shore crab</h1>
+    <p lang="la">Carcinus maenas</p>
+  </div>
+  <div class="deeds" role="group" aria-label="Things to do">
+    <button type="button" data-do="feed" title="Drop it a mussel" disabled>Feed</button>
+    <button type="button" data-do="provoke" title="Give it a fright" disabled>Provoke</button>
+    <button type="button" data-do="bury" title="Have it dig itself in" disabled>Bury</button>
+    <button type="button" data-do="wave" title="Send a wave up the beach" disabled>Wave</button>
+  </div>
+  <div class="dials">
+    <label class="dial shell" title="Shore crabs start out green after a moult and redden as the shell ages"><span>Shell</span><input id="age" type="range" min="0" max="100" value="82" aria-label="Time since its last moult" aria-valuetext="Long past a moult"></label>
+    <label class="dial sun"><span>Sun</span><input id="sun" type="range" min="0" max="100" value="42" aria-label="Height of the sun" aria-valuetext="Mid-morning"></label>
+  </div>
+  <button type="button" class="sound" id="sound" aria-pressed="false" disabled>
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" fill="currentColor"/><path class="waves" d="M15 9a4 4 0 0 1 0 6M17.500 6.500a7.600 7.600 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/><path class="mute" d="m15.500 9.500 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></svg>
+    <span>Sound</span>
+  </button>
+</footer>
+<noscript><p class="caption">The crab is drawn with JavaScript and WebGL, so it needs scripts switched on.</p></noscript>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
