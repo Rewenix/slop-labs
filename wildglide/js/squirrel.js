@@ -149,7 +149,7 @@ export class Squirrel {
       goal.slerp(surfaceRotation(perch), smooth(0.42, 0.175, perch.radius) * 0.86);
     }
     const offset = tmp.subVectors(contact, base);
-    if (!grip && !air && !this.ground.terrain && !this.ground.ramp)
+    if (!grip && !air && !this.ground.terrain && !this.ground.ramp && !this.ground.platform)
       offset.y = clamp(p.smoothY - p.y - 0.52, -0.084, 0.055);
     if (first) {
       this.turn.copy(goal);
@@ -157,11 +157,16 @@ export class Squirrel {
     } else {
       const k = 1 - exp(-(grip ? 28 : 20) * dt);
       this.turn.slerp(goal, min(k, (11.5 * dt) / max(0.001, this.turn.angleTo(goal))));
+      // The collision capsule steps up in one tick. Carry the old
+      // body height into the spring while the paws take the new load.
+      if (this.grounded && grounded && (this.platform || this.ground.platform))
+        this.offset.y = clamp(this.previous.y + this.offset.y - base.y, -0.215, 0.215);
       // The upright travel capsule is replaced by a radial grip at
       // the last step of a fork. Both refer to the same contact. Never
       // carry the old foot offset through the wood on that frame.
       this.offset.lerp(offset, this.transfer || grip?.transfer ? 1 : k);
     }
+    this.platform = this.ground.platform;
     this.transfer = grip?.transfer;
     this.previousFrame.copy(obj.quaternion);
     obj.quaternion.copy(this.turn);
@@ -470,7 +475,15 @@ export class Squirrel {
       }
       if (p.mode === 'ground' || p.mode === 'branch') {
         this.toWorld(wrist);
-        const height = this.ground.height(wrist, this.ground.position.y, u);
+        let height = this.ground.height(wrist, this.ground.position.y, u);
+        if (gait && this.ground.steps) {
+          const toe = v
+            .set(0, 0, hind ? -0.151 : -0.128)
+            .applyQuaternion(foot)
+            .applyQuaternion(this.turn)
+            .add(wrist);
+          height = this.ground.stepTop(toe.x, toe.z, height, height, 0.048 + 0.106 * gait.weight);
+        }
         wrist.y = height + (gait ? (0.032 + lift) / max(0.65, u.y) : 0.032 + lift);
         if (gait || u.y < 0.999)
           foot.premultiply(rotation.setFromUnitVectors(UP, u.applyQuaternion(this.inverse)));

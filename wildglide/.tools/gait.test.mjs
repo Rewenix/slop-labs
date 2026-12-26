@@ -153,6 +153,64 @@ test('a run over Maple Run bridge follows the paving and keeps the camera steady
   }
 });
 
+test('the paws clear the Pine Lake dock steps while the body rises and settles smoothly', () => {
+  const world = makeForest(1);
+  const dock = world.landmarks.find((l) => l.kind === 'dock');
+  const asset = createLandmark('dock');
+  dock.colliders = asset.colliders;
+  try {
+    for (const direction of [1, -1]) {
+      for (const [speed, hz] of [
+        [1.82, 120],
+        [7.45, 60],
+        [9.8, 60],
+      ]) {
+        const run = new Run(world, true);
+        const { p } = run;
+        const up = direction > 0;
+        const x = dock.x,
+          z = dock.z + (up ? -3.3 : 1.55);
+        const ground = world.height(x, z);
+        const y = up ? ground : dock.y + 0.34;
+        Object.assign(p, {
+          x,
+          y,
+          z,
+          ground,
+          smoothY: y + 0.52,
+          mode: 'ground',
+          yaw: up ? Math.PI : 0,
+          support: up ? null : true,
+          tree: null,
+          speed,
+          vz: direction * speed,
+        });
+        const input = { forward: Math.min(1, speed / 7.45), sprint: speed > 7.45 };
+        model.reset();
+        let last,
+          deck = false;
+        for (let i = 0; i < (5.4 * hz) / speed; i++) {
+          for (let sub = 0; sub < 120 / hz; sub++) run.update(1 / 120, input);
+          const focus = model.update(run, null, run.time, 1 / hz);
+          if (last !== undefined)
+            assert.ok(Math.abs(last - focus.y) < (speed < 2 ? 0.04 : 0.115), 'camera jumped at the riser');
+          last = focus.y;
+          for (const { palm } of model.legs) {
+            const d = palm.z - dock.z;
+            if (d < -1.384) continue;
+            const top = dock.y + (d < -1 ? 0.171 : 0.34);
+            assert.ok(palm.y > top + 0.012, 'paw passed through a plank');
+            if (d > -0.9 && palm.y < top + 0.045) deck = true;
+          }
+        }
+        assert.ok(deck && (up ? p.z > dock.z : p.z < dock.z - 1.6));
+      }
+    }
+  } finally {
+    asset.dispose();
+  }
+});
+
 test('a slow turn pivots around planted paws without rolling the fur over', () => {
   const { frame } = track(1.82);
   const bones = model.legs.flatMap((l) => l.bones);

@@ -1,4 +1,6 @@
 import { Vector3 } from '../vendor/three.module.min.js';
+import { lerp, smooth } from './math.js';
+import { STEP_HEIGHT } from './motion.js';
 
 // The movement capsule stands on one surface. In third person each
 // foot, the muzzle and the trailing brush can meet different surfaces.
@@ -8,6 +10,7 @@ export class Footing {
   constructor(world) {
     this.world = world;
     this.normal = new Vector3();
+    this.soil = new Vector3();
     this.position = new Vector3();
     this.solids = [];
     this.boxes = [];
@@ -47,7 +50,11 @@ export class Footing {
     this.normal.set(0, 1, 0);
     this.position.copy(p);
     this.terrain = p.mode === 'ground' && !p.water && !p.support && abs(p.y - p.ground) < 0.02;
-    this.ramp = p.mode === 'ground' && p.support === true && this.boxes.some((b) => b.slope);
+    const built = p.mode === 'ground' && p.support === true;
+    this.ramp = built && this.boxes.some((b) => b.slope);
+    this.platform = built && !this.ramp;
+    this.steps =
+      (this.terrain || this.platform) && this.boxes.some((b) => !b.slope && abs(b.top - p.y) <= STEP_HEIGHT);
     if (this.terrain) {
       const { x, z } = p;
       const height = this.world.height;
@@ -55,18 +62,43 @@ export class Footing {
       this.normal
         .set(height(x - r, z) - height(x + r, z), 2 * r, height(x, z - r) - height(x, z + r))
         .normalize();
+      this.soil.copy(this.normal);
+    }
+    if (this.steps) {
+      // Lean into a step as the forepaws reach it. Each paw still
+      // uses the normal of the particular surface carrying its weight.
+      const { x, z, y } = p;
+      const sample = (a, b) => this.stepTop(a, b, max(y - STEP_HEIGHT, this.world.height(a, b)), y);
+      const r = 0.4;
+      this.normal
+        .set(sample(x - r, z) - sample(x + r, z), 2 * r, sample(x, z - r) - sample(x, z + r))
+        .normalize();
     } else if (this.ramp) {
       // Physics steps across the highest overlapping slab. The spine
       // and paws follow the continuous slope of the paving.
       this.position.y = this.height(p, p.y, this.normal);
     }
   }
+  // Sample only reachable steps. Start raising the toes a little
+  // before the edge so the tips clear the riser on the way up.
+  stepTop(x, z, floor, standingY, lead = 0) {
+    let height = floor;
+    for (const b of this.boxes) {
+      if (b.slope || b.top <= floor || b.top > standingY + STEP_HEIGHT) continue;
+      const dx = x - b.x,
+        dz = z - b.z;
+      const edge = max(abs(dx * b.c - dz * b.s) - b.w, abs(dx * b.s + dz * b.c) - b.d);
+      if (edge <= 0) height = max(height, b.top);
+      else if (edge < lead) height = max(height, lerp(floor, b.top, smooth(lead, 0.015, edge)));
+    }
+    return height;
+  }
   // Sample the surface under a paw, including the uphill side of a
   // bridge slab. Don't stretch down over an edge or up onto a railing.
   height(point, standingY, normal) {
     const { x, z } = point;
     let h = this.world.height(x, z);
-    if (this.terrain) normal.copy(this.normal);
+    if (this.terrain) normal.copy(this.soil);
     else normal.set(0, 1, 0);
     for (const rock of this.stones) {
       const dx = x - rock.x,

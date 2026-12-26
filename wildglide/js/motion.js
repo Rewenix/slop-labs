@@ -6,8 +6,8 @@ import { trunkAt, branchAt } from './forests.js';
 
 const { hypot, cos, sin, abs, min, max, sqrt, atan2 } = Math;
 const BODY = 0.155,
-  STEP = 0.255,
   EYE = 0.52;
+export const STEP_HEIGHT = 0.255;
 const groundModes = ['ground', 'branch'];
 const toward = (from, to, change) => from + clamp(to - from, -change, change);
 export const isSolid = (p) => groundModes.includes(p.mode);
@@ -486,7 +486,7 @@ export class Movement {
         if (xGap <= 0 || zGap <= 0) continue;
         const top = b.top + l.y,
           bottom = b.bottom + l.y;
-        if (oldY >= top - (isSolid(p) ? STEP : 0.08)) {
+        if (oldY >= top - (isSolid(p) ? STEP_HEIGHT : 0.08)) {
           surface = max(surface, top);
           continue;
         }
